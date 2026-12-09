@@ -53,7 +53,7 @@ FINDORA connects securely to Google Gemini on the backend using environment vari
 1. Generate a free Gemini API key from **[Google AI Studio](https://aistudio.google.com/apikey)**.
 2. Set the environment variables in your deployment platform or local `.env` file:
    ```env
-   GEMINI_API_KEY=your_gemini_api_key_here
+   GEMINI_API_KEY=
    GEMINI_MODEL=gemini-2.5-flash
    ```
 3. **On Vercel:** Project **Settings → Environment Variables** → add `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-2.5-flash` → **Redeploy**.
