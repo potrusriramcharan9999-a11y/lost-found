@@ -37,9 +37,7 @@ const uploadDir = process.env.VERCEL
 const clientDistDir = path.resolve(serverRoot, '../client/dist');
 
 fs.mkdirSync(uploadDir, { recursive: true });
-if (!process.env.VERCEL) {
-  ensureDemoAssets(uploadDir);
-}
+ensureDemoAssets(uploadDir);
 seedDemoData(false);
 
 const app = express();
@@ -821,3 +819,4 @@ if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
 }
 
 export { app };
+export default app;
