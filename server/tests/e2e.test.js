@@ -156,6 +156,13 @@ test('Image upload validation & Vision Agent fallback honesty', async () => {
     assert.equal(data.analysisSource, 'manual_fallback');
   }
 
+  // Verify uploaded image is also persisted inside SQLite uploads_store (survives disk clean)
+  const diskPath = path.resolve(process.cwd(), 'uploads', path.basename(data.imageUrl));
+  if (fs.existsSync(diskPath)) fs.unlinkSync(diskPath);
+  const serveFromDbRes = await fetch(`${baseUrl}${data.imageUrl}`);
+  assert.equal(serveFromDbRes.status, 200);
+  assert.equal(serveFromDbRes.headers.get('content-type'), 'image/png');
+
   // Invalid file type rejected
   const badForm = new FormData();
   badForm.append('image', new Blob(['hello'], { type: 'text/plain' }), 'notes.txt');
@@ -297,4 +304,14 @@ test('End-to-end journey: Report -> Reverse Discovery -> Edit Traits -> Verifica
   const notifRes = await fetch(`${baseUrl}/api/notifications`);
   const notifData = await notifRes.json();
   assert.ok(notifData.notifications.some((n) => n.relatedMatchId === discovered.id));
+
+  // Verify fresh SQLite connection to testDbPath reads persisted reports & uploads
+  const { DatabaseSync } = await import('node:sqlite');
+  const freshConn = new DatabaseSync(testDbPath);
+  const persistedLost = freshConn
+    .prepare('SELECT id, title, status FROM reports WHERE id = ?')
+    .get(lostData.report.id);
+  freshConn.close();
+  assert.equal(persistedLost.id, lostData.report.id);
+  assert.equal(persistedLost.status, 'recovered');
 });

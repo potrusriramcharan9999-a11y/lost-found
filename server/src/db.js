@@ -125,6 +125,13 @@ db.exec(`
     is_demo INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS uploads_store (
+    filename TEXT PRIMARY KEY,
+    mime_type TEXT NOT NULL,
+    data BLOB NOT NULL,
+    created_at TEXT NOT NULL
+  );
 `);
 
 export function parseJsonSafe(raw, fallback) {

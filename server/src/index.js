@@ -40,11 +40,23 @@ const PORT = Number(process.env.PORT) || 3001;
 
 app.use(
   cors({
-    origin: process.env.CLIENT_ORIGIN || ['http://localhost:5173', 'http://127.0.0.1:5173'],
+    origin: process.env.CLIENT_ORIGIN
+      ? process.env.CLIENT_ORIGIN.split(',').map((s) => s.trim())
+      : true,
   })
 );
 app.use(express.json({ limit: '2mb' }));
 app.use('/uploads', express.static(uploadDir));
+app.get('/uploads/:filename', (req, res, next) => {
+  const safeName = path.basename(req.params.filename || '');
+  const row = db
+    .prepare('SELECT mime_type, data FROM uploads_store WHERE filename = ?')
+    .get(safeName);
+  if (!row) return next();
+  res.setHeader('Content-Type', row.mime_type);
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.send(Buffer.from(row.data));
+});
 
 // Strict image upload configuration
 const ALLOWED_MIME_EXT = {
@@ -224,6 +236,12 @@ app.post('/api/vision/analyze', (req, res) => {
       if (!file) {
         return res.status(400).json({ error: 'Please attach a JPEG, PNG, or WebP photograph.' });
       }
+      const fileBuffer = fs.readFileSync(file.path);
+      db.prepare(`
+        INSERT OR REPLACE INTO uploads_store (filename, mime_type, data, created_at)
+        VALUES (?, ?, ?, ?)
+      `).run(file.filename, file.mimetype, fileBuffer, new Date().toISOString());
+
       const userHints = parseJsonSafe(req.body?.hints, {});
       const visionTrace = await runVisionAgent({
         filePath: file.path,
@@ -428,7 +446,14 @@ app.post('/api/reports/:id/reanalyze', async (req, res) => {
   const filename = path.basename(existing.image_url);
   const fullPath = path.join(uploadDir, filename);
   if (!fs.existsSync(fullPath)) {
-    return res.status(404).json({ error: 'Image file could not be found on disk.' });
+    const stored = db
+      .prepare('SELECT data FROM uploads_store WHERE filename = ?')
+      .get(filename);
+    if (!stored) {
+      return res.status(404).json({ error: 'Image file could not be found on disk or in database.' });
+    }
+    fs.mkdirSync(uploadDir, { recursive: true });
+    fs.writeFileSync(fullPath, Buffer.from(stored.data));
   }
 
   const visionTrace = await runVisionAgent({
@@ -776,9 +801,9 @@ app.use((err, _req, res, _next) => {
 });
 
 if (process.env.NODE_ENV !== 'test') {
-  app.listen(PORT, () => {
+  app.listen(PORT, '0.0.0.0', () => {
     console.log(
-      `FINDORA server listening on http://localhost:${PORT} (Gemini Vision: ${
+      `FINDORA server listening on http://0.0.0.0:${PORT} (Gemini Vision: ${
         isGeminiConfigured() ? 'enabled' : 'manual fallback mode'
       })`
     );
