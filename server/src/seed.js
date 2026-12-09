@@ -1,44 +1,11 @@
 import { db } from './db.js';
-import { hashPassword } from './auth.js';
 import { evaluateMatchPair } from './agents/matchingAgent.js';
 
 function hoursAgo(h) {
   return new Date(Date.now() - h * 60 * 60 * 1000).toISOString();
 }
 
-export function seedDemoUsers() {
-  const now = new Date().toISOString();
-  const demoUsers = [
-    {
-      id: 'USR-DEMO-MAYA',
-      name: 'Maya Lin',
-      email: 'maya.lin@campus.edu',
-      password: 'FindoraDemo123!',
-      role: 'user',
-    },
-    {
-      id: 'USR-DEMO-COORD',
-      name: 'Campus Recovery Desk',
-      email: 'coordinator@campus.edu',
-      password: 'Coordinator123!',
-      role: 'coordinator',
-    },
-  ];
-
-  const insertUser = db.prepare(`
-    INSERT OR IGNORE INTO users (
-      id, name, email, password_hash, password_salt, google_sub, avatar_url, role, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, NULL, '', ?, ?, ?)
-  `);
-
-  for (const u of demoUsers) {
-    const { salt, hash } = hashPassword(u.password);
-    insertUser.run(u.id, u.name, u.email, hash, salt, u.role, now, now);
-  }
-}
-
 export function seedDemoData(forceReset = false) {
-  seedDemoUsers();
   const existingCount = db.prepare('SELECT COUNT(*) AS cnt FROM reports').get()?.cnt || 0;
   if (existingCount > 0 && !forceReset) {
     return { seeded: false, reason: 'Database already populated' };
@@ -53,7 +20,6 @@ export function seedDemoData(forceReset = false) {
       DELETE FROM matches;
       DELETE FROM reports;
     `);
-    seedDemoUsers();
   }
 
   const demoReports = [
@@ -591,24 +557,17 @@ export function seedDemoData(forceReset = false) {
 
   const insertReport = db.prepare(`
     INSERT INTO reports (
-      id, user_id, type, title, category, description, primary_color, secondary_colors,
+      id, type, title, category, description, primary_color, secondary_colors,
       brand, shape, material, distinctive_features, location_name, location_zone,
       event_time, reporter_name, reporter_contact, image_url, image_mime,
       image_analysis_json, analysis_source, private_clues, status, is_demo,
       created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   for (const r of demoReports) {
-    const ownerId =
-      r.reporter_contact === 'maya.lin@campus.edu'
-        ? 'USR-DEMO-MAYA'
-        : r.type === 'found'
-          ? 'USR-DEMO-COORD'
-          : '';
     insertReport.run(
       r.id,
-      ownerId,
       r.type,
       r.title,
       r.category,

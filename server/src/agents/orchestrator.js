@@ -368,7 +368,6 @@ export function orchestrateFullMatchScan() {
  */
 export function orchestrateVerificationStart({
   matchId,
-  claimantUserId = '',
   claimantName,
   claimantContact,
 }) {
@@ -388,13 +387,12 @@ export function orchestrateVerificationStart({
 
   db.prepare(`
     INSERT INTO verifications (
-      id, match_id, claimant_user_id, claimant_name, claimant_contact, questions_json,
+      id, match_id, claimant_name, claimant_contact, questions_json,
       claimant_answers_json, evaluation_json, status, reviewer_note, is_demo, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, '[]', '{}', 'awaiting_claimant', '', 0, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, '[]', '{}', 'awaiting_claimant', '', 0, ?, ?)
   `).run(
     verificationId,
     matchId,
-    claimantUserId,
     claimantName,
     claimantContact,
     JSON.stringify(questions),

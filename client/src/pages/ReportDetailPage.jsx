@@ -10,7 +10,6 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { api } from '../api/client.js';
-import { useAuth } from '../context/AuthContext.jsx';
 import { DemoBadge, StatusPill, formatExactTime } from '../components/StatusPill.jsx';
 
 const CATEGORIES = [
@@ -27,7 +26,6 @@ const CATEGORIES = [
 
 export function ReportDetailPage() {
   const { id } = useParams();
-  const { user } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -71,10 +69,7 @@ export function ReportDetailPage() {
   }, [id]);
 
   const report = data?.report;
-  const canEdit =
-    user &&
-    report &&
-    (report.ownerUserId === user.id || user.role === 'coordinator');
+  const canEdit = Boolean(report);
 
   async function handleSaveTraits(e) {
     e.preventDefault();

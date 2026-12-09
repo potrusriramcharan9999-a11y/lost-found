@@ -8,18 +8,6 @@ import { fileURLToPath } from 'node:url';
 
 import { db, parseJsonSafe, serializePublicReport } from './db.js';
 import {
-  attachUser,
-  clearAuthCookie,
-  hashPassword,
-  isGoogleOAuthConfigured,
-  requireAuth,
-  serializeUser,
-  setAuthCookie,
-  signAuthToken,
-  verifyGoogleIdToken,
-  verifyPassword,
-} from './auth.js';
-import {
   ALLOWED_CATEGORIES,
   CAMPUS_ZONES,
   cleanText,
@@ -53,11 +41,9 @@ const PORT = Number(process.env.PORT) || 3001;
 app.use(
   cors({
     origin: process.env.CLIENT_ORIGIN || ['http://localhost:5173', 'http://127.0.0.1:5173'],
-    credentials: true,
   })
 );
 app.use(express.json({ limit: '2mb' }));
-app.use(attachUser);
 app.use('/uploads', express.static(uploadDir));
 
 // Strict image upload configuration
@@ -99,7 +85,6 @@ function serializeVerification(row) {
   return {
     id: row.id,
     matchId: row.match_id,
-    claimantUserId: row.claimant_user_id || '',
     claimantName: row.claimant_name,
     questions,
     claimantAnswers: parseJsonSafe(row.claimant_answers_json, []),
@@ -140,224 +125,18 @@ function enrichMatchRow(m) {
   };
 }
 
-function canParticipateInMatch(user, matchRow) {
-  if (!user || !matchRow) return false;
-  if (user.role === 'coordinator') return true;
-  const lost = db.prepare('SELECT user_id FROM reports WHERE id = ?').get(matchRow.lost_report_id);
-  const found = db.prepare('SELECT user_id FROM reports WHERE id = ?').get(matchRow.found_report_id);
-  const ver = db
-    .prepare('SELECT claimant_user_id FROM verifications WHERE match_id = ? ORDER BY created_at DESC LIMIT 1')
-    .get(matchRow.id);
-  return (
-    lost?.user_id === user.id ||
-    found?.user_id === user.id ||
-    ver?.claimant_user_id === user.id ||
-    Boolean(matchRow.is_demo)
-  );
-}
-
-// ============================================================================
-// AUTHENTICATION & USER PROFILE ROUTES
-// ============================================================================
-
-app.get('/api/auth/config', (_req, res) => {
-  res.json({
-    googleEnabled: isGoogleOAuthConfigured(),
-    googleClientId: isGoogleOAuthConfigured() ? process.env.GOOGLE_CLIENT_ID.trim() : '',
-  });
-});
-
-app.post('/api/auth/register', (req, res) => {
-  const name = cleanText(req.body?.name, 80);
-  const email = cleanText(req.body?.email, 120).toLowerCase();
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-
-  if (name.length < 2) {
-    return res.status(400).json({ error: 'Full name must be at least 2 characters.' });
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return res.status(400).json({ error: 'Please enter a valid email address.' });
-  }
-  if (password.length < 8) {
-    return res.status(400).json({ error: 'Password must be at least 8 characters.' });
-  }
-
-  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
-  if (existing) {
-    return res.status(409).json({ error: 'An account with this email already exists.' });
-  }
-
-  const id = generateId('USR');
-  const now = new Date().toISOString();
-  const { salt, hash } = hashPassword(password);
-
-  db.prepare(`
-    INSERT INTO users (id, name, email, password_hash, password_salt, google_sub, avatar_url, role, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, NULL, '', 'user', ?, ?)
-  `).run(id, name, email, hash, salt, now, now);
-
-  const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
-  const user = serializeUser(userRow);
-  const token = signAuthToken(user);
-  setAuthCookie(res, token);
-
-  res.status(201).json({ user, token });
-});
-
-app.post('/api/auth/login', (req, res) => {
-  const email = cleanText(req.body?.email, 120).toLowerCase();
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-
-  if (!email || !password) {
-    return res.status(400).json({ error: 'Email and password are required.' });
-  }
-
-  const userRow = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-  if (!userRow || !userRow.password_hash) {
-    return res.status(401).json({ error: 'Invalid email or password.' });
-  }
-
-  const valid = verifyPassword(password, userRow.password_salt, userRow.password_hash);
-  if (!valid) {
-    return res.status(401).json({ error: 'Invalid email or password.' });
-  }
-
-  const user = serializeUser(userRow);
-  const token = signAuthToken(user);
-  setAuthCookie(res, token);
-
-  res.json({ user, token });
-});
-
-app.post('/api/auth/google', async (req, res) => {
-  try {
-    const credential = req.body?.credential;
-    const googleProfile = await verifyGoogleIdToken(credential);
-
-    const now = new Date().toISOString();
-    let userRow = db
-      .prepare('SELECT * FROM users WHERE google_sub = ? OR email = ?')
-      .get(googleProfile.googleSub, googleProfile.email);
-
-    if (userRow) {
-      db.prepare(`
-        UPDATE users
-        SET google_sub = COALESCE(google_sub, ?),
-            avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
-            updated_at = ?
-        WHERE id = ?
-      `).run(
-        googleProfile.googleSub,
-        googleProfile.avatarUrl,
-        googleProfile.avatarUrl,
-        now,
-        userRow.id
-      );
-      userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(userRow.id);
-    } else {
-      const id = generateId('USR');
-      db.prepare(`
-        INSERT INTO users (id, name, email, password_hash, password_salt, google_sub, avatar_url, role, created_at, updated_at)
-        VALUES (?, ?, ?, '', '', ?, ?, 'user', ?, ?)
-      `).run(
-        id,
-        cleanText(googleProfile.name, 80),
-        googleProfile.email,
-        googleProfile.googleSub,
-        cleanText(googleProfile.avatarUrl, 300),
-        now,
-        now
-      );
-      userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
-    }
-
-    const user = serializeUser(userRow);
-    const token = signAuthToken(user);
-    setAuthCookie(res, token);
-
-    res.json({ user, token });
-  } catch (error) {
-    res.status(401).json({ error: error.message || 'Google authentication failed.' });
-  }
-});
-
-app.post('/api/auth/logout', (_req, res) => {
-  clearAuthCookie(res);
-  res.json({ ok: true });
-});
-
-app.get('/api/auth/me', (req, res) => {
-  if (!req.user) {
-    return res.status(401).json({ error: 'Not authenticated.' });
-  }
-  res.json({ user: req.user });
-});
-
-app.patch('/api/auth/profile', requireAuth, (req, res) => {
-  const name = cleanText(req.body?.name, 80);
-  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
-  const now = new Date().toISOString();
-
-  if (name && name.length < 2) {
-    return res.status(400).json({ error: 'Name must be at least 2 characters.' });
-  }
-  if (newPassword && newPassword.length < 8) {
-    return res.status(400).json({ error: 'New password must be at least 8 characters.' });
-  }
-
-  if (name) {
-    db.prepare('UPDATE users SET name = ?, updated_at = ? WHERE id = ?').run(name, now, req.user.id);
-  }
-  if (newPassword) {
-    const { salt, hash } = hashPassword(newPassword);
-    db.prepare(
-      'UPDATE users SET password_hash = ?, password_salt = ?, updated_at = ? WHERE id = ?'
-    ).run(hash, salt, now, req.user.id);
-  }
-
-  const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
-  res.json({ user: serializeUser(updated) });
-});
-
-app.get('/api/profile/summary', requireAuth, (req, res) => {
-  const myReports = db
-    .prepare('SELECT * FROM reports WHERE user_id = ? ORDER BY created_at DESC')
-    .all(req.user.id)
-    .map(serializePublicReport);
-
-  const myVerifications = db
-    .prepare('SELECT * FROM verifications WHERE claimant_user_id = ? ORDER BY created_at DESC')
-    .all(req.user.id)
-    .map((v) => {
-      const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(v.match_id);
-      return {
-        ...serializeVerification(v),
-        match: match ? enrichMatchRow(match) : null,
-      };
-    });
-
-  res.json({
-    user: req.user,
-    reports: myReports,
-    verifications: myVerifications,
-  });
-});
-
-// ============================================================================
-// SYSTEM HEALTH & DASHBOARD
-// ============================================================================
-
+// Health & System Config
 app.get('/api/health', (_req, res) => {
   res.json({
     status: 'ok',
     aiAvailable: isGeminiConfigured(),
     aiModel: isGeminiConfigured() ? process.env.GEMINI_MODEL || 'gemini-2.5-flash' : null,
-    googleAuthAvailable: isGoogleOAuthConfigured(),
     categories: ALLOWED_CATEGORIES,
     zones: CAMPUS_ZONES,
   });
 });
 
+// Dashboard / Workspace live metrics
 app.get('/api/dashboard', (_req, res) => {
   const lostCount = db.prepare("SELECT COUNT(*) AS c FROM reports WHERE type = 'lost'").get().c;
   const foundCount = db.prepare("SELECT COUNT(*) AS c FROM reports WHERE type = 'found'").get().c;
@@ -434,11 +213,8 @@ app.get('/api/dashboard', (_req, res) => {
   });
 });
 
-// ============================================================================
-// VISION DETECTIVE (AGENT 1)
-// ============================================================================
-
-app.post('/api/vision/analyze', requireAuth, (req, res) => {
+// Vision Detective Upload & Analysis (Agent 1)
+app.post('/api/vision/analyze', (req, res) => {
   upload.single('image')(req, res, async (err) => {
     if (err) {
       return res.status(400).json({ error: err.message || 'Image upload failed.' });
@@ -473,12 +249,9 @@ app.post('/api/vision/analyze', requireAuth, (req, res) => {
   });
 });
 
-// ============================================================================
-// REPORTS CRUD & OWNERSHIP AUTHORIZATION
-// ============================================================================
-
+// Reports CRUD & Search
 app.get('/api/reports', (req, res) => {
-  const { type, category, zone, status, q, mine } = req.query;
+  const { type, category, zone, status, q } = req.query;
   const clauses = [];
   const params = [];
 
@@ -497,10 +270,6 @@ app.get('/api/reports', (req, res) => {
   if (status && status !== 'all') {
     clauses.push('status = ?');
     params.push(status);
-  }
-  if (mine === 'true' && req.user) {
-    clauses.push('user_id = ?');
-    params.push(req.user.id);
   }
   if (q && typeof q === 'string' && q.trim()) {
     const like = `%${q.trim()}%`;
@@ -555,12 +324,8 @@ app.get('/api/reports/:id', (req, res) => {
   });
 });
 
-app.post('/api/reports', requireAuth, (req, res) => {
-  const { errors, data } = validateReportPayload({
-    ...req.body,
-    reporterName: req.body?.reporterName || req.user.name,
-    reporterContact: req.body?.reporterContact || req.user.email,
-  });
+app.post('/api/reports', (req, res) => {
+  const { errors, data } = validateReportPayload(req.body);
   if (errors.length > 0) {
     return res.status(400).json({ error: errors.join(' ') });
   }
@@ -570,15 +335,14 @@ app.post('/api/reports', requireAuth, (req, res) => {
 
   db.prepare(`
     INSERT INTO reports (
-      id, user_id, type, title, category, description, primary_color, secondary_colors,
+      id, type, title, category, description, primary_color, secondary_colors,
       brand, shape, material, distinctive_features, location_name, location_zone,
       event_time, reporter_name, reporter_contact, image_url, image_mime,
       image_analysis_json, analysis_source, private_clues, status, is_demo,
       created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reported', 0, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reported', 0, ?, ?)
   `).run(
     id,
-    req.user.id,
     data.type,
     data.title,
     data.category,
@@ -612,13 +376,11 @@ app.post('/api/reports', requireAuth, (req, res) => {
   res.status(201).json(orchestration);
 });
 
-app.patch('/api/reports/:id/analysis', requireAuth, (req, res) => {
+// Allow users to correct visual traits after submission
+app.patch('/api/reports/:id/analysis', (req, res) => {
   const existing = db.prepare('SELECT * FROM reports WHERE id = ?').get(req.params.id);
   if (!existing) {
     return res.status(404).json({ error: 'Report not found.' });
-  }
-  if (existing.user_id && existing.user_id !== req.user.id && req.user.role !== 'coordinator') {
-    return res.status(403).json({ error: 'Only the report owner or coordinator can edit this report.' });
   }
 
   const now = new Date().toISOString();
@@ -654,13 +416,10 @@ app.patch('/api/reports/:id/analysis', requireAuth, (req, res) => {
   res.json({ report: serializePublicReport(updated), scan });
 });
 
-app.post('/api/reports/:id/reanalyze', requireAuth, async (req, res) => {
+app.post('/api/reports/:id/reanalyze', async (req, res) => {
   const existing = db.prepare('SELECT * FROM reports WHERE id = ?').get(req.params.id);
   if (!existing) {
     return res.status(404).json({ error: 'Report not found.' });
-  }
-  if (existing.user_id && existing.user_id !== req.user.id && req.user.role !== 'coordinator') {
-    return res.status(403).json({ error: 'Only the report owner can re-run image analysis.' });
   }
   if (!existing.image_url || !existing.image_url.startsWith('/uploads/')) {
     return res.status(400).json({ error: 'No uploaded photograph is attached to this report.' });
@@ -719,10 +478,7 @@ app.post('/api/reports/:id/reanalyze', requireAuth, async (req, res) => {
   });
 });
 
-// ============================================================================
-// MATCHES & INVESTIGATIONS
-// ============================================================================
-
+// Matches & Investigations
 app.get('/api/matches', (req, res) => {
   const { status, tier } = req.query;
   const clauses = ["status != 'dismissed'"];
@@ -804,15 +560,12 @@ app.get('/api/matches/:id', (req, res) => {
   });
 });
 
-app.post('/api/matches/scan', requireAuth, (_req, res) => {
+app.post('/api/matches/scan', (_req, res) => {
   const result = orchestrateFullMatchScan();
   res.json(result);
 });
 
-// ============================================================================
-// OWNERSHIP VERIFICATION (AGENT 3)
-// ============================================================================
-
+// Ownership Verification (Agent 3)
 app.get('/api/verifications', (_req, res) => {
   const rows = db
     .prepare('SELECT * FROM verifications ORDER BY created_at DESC')
@@ -827,11 +580,11 @@ app.get('/api/verifications', (_req, res) => {
   res.json({ verifications: rows });
 });
 
-app.post('/api/verifications/start', requireAuth, (req, res) => {
+app.post('/api/verifications/start', (req, res) => {
   try {
     const matchId = cleanText(req.body?.matchId, 40);
-    const claimantName = cleanText(req.body?.claimantName || req.user.name, 80);
-    const claimantContact = cleanText(req.body?.claimantContact || req.user.email, 120);
+    const claimantName = cleanText(req.body?.claimantName, 80);
+    const claimantContact = cleanText(req.body?.claimantContact, 120);
 
     if (!matchId || claimantName.length < 2 || claimantContact.length < 3) {
       return res
@@ -839,25 +592,8 @@ app.post('/api/verifications/start', requireAuth, (req, res) => {
         .json({ error: 'matchId, claimantName, and claimantContact are required.' });
     }
 
-    const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(matchId);
-    if (!match) {
-      return res.status(404).json({ error: 'Match not found.' });
-    }
-
-    const foundReport = db.prepare('SELECT user_id FROM reports WHERE id = ?').get(match.found_report_id);
-    if (
-      foundReport?.user_id &&
-      foundReport.user_id === req.user.id &&
-      req.user.role !== 'coordinator'
-    ) {
-      return res
-        .status(403)
-        .json({ error: 'The finder of an item cannot initiate a claimant challenge on their own found report.' });
-    }
-
     const result = orchestrateVerificationStart({
       matchId,
-      claimantUserId: req.user.id,
       claimantName,
       claimantContact,
     });
@@ -867,22 +603,8 @@ app.post('/api/verifications/start', requireAuth, (req, res) => {
   }
 });
 
-app.post('/api/verifications/:id/submit', requireAuth, async (req, res) => {
+app.post('/api/verifications/:id/submit', async (req, res) => {
   try {
-    const ver = db.prepare('SELECT * FROM verifications WHERE id = ?').get(req.params.id);
-    if (!ver) {
-      return res.status(404).json({ error: 'Verification record not found.' });
-    }
-    if (
-      ver.claimant_user_id &&
-      ver.claimant_user_id !== req.user.id &&
-      req.user.role !== 'coordinator'
-    ) {
-      return res
-        .status(403)
-        .json({ error: 'Only the claimant who opened this verification can submit answers.' });
-    }
-
     const answers = Array.isArray(req.body?.answers) ? req.body.answers : [];
     const result = await orchestrateVerificationSubmit({
       verificationId: req.params.id,
@@ -894,26 +616,8 @@ app.post('/api/verifications/:id/submit', requireAuth, async (req, res) => {
   }
 });
 
-app.post('/api/verifications/:id/review', requireAuth, (req, res) => {
+app.post('/api/verifications/:id/review', (req, res) => {
   try {
-    const ver = db.prepare('SELECT * FROM verifications WHERE id = ?').get(req.params.id);
-    if (!ver) {
-      return res.status(404).json({ error: 'Verification record not found.' });
-    }
-    const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(ver.match_id);
-    const foundReport = db
-      .prepare('SELECT user_id FROM reports WHERE id = ?')
-      .get(match?.found_report_id);
-
-    if (
-      foundReport?.user_id !== req.user.id &&
-      req.user.role !== 'coordinator'
-    ) {
-      return res
-        .status(403)
-        .json({ error: 'Only the item finder or a recovery coordinator can manually review claims.' });
-    }
-
     const decision = req.body?.decision;
     const reviewerNote = cleanText(req.body?.reviewerNote || '', 300);
     const result = orchestrateVerificationReview({
@@ -927,10 +631,7 @@ app.post('/api/verifications/:id/review', requireAuth, (req, res) => {
   }
 });
 
-// ============================================================================
-// RECOVERY COORDINATION & HANDOVER (AGENT 5)
-// ============================================================================
-
+// Recovery Coordination & Handover (Agent 5)
 app.get('/api/recovery', (_req, res) => {
   const matches = db
     .prepare("SELECT * FROM matches WHERE status != 'dismissed' ORDER BY updated_at DESC")
@@ -957,16 +658,8 @@ app.get('/api/recovery', (_req, res) => {
   res.json({ cases: matches });
 });
 
-app.post('/api/recovery/:matchId/handover', requireAuth, (req, res) => {
+app.post('/api/recovery/:matchId/handover', (req, res) => {
   try {
-    const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(req.params.matchId);
-    if (!match) {
-      return res.status(404).json({ error: 'Match not found.' });
-    }
-    if (!canParticipateInMatch(req.user, match)) {
-      return res.status(403).json({ error: 'Not authorized to schedule handover for this case.' });
-    }
-
     const handoverLocation = cleanText(req.body?.handoverLocation, 140);
     const handoverTime = cleanText(req.body?.handoverTime, 80);
     const notes = cleanText(req.body?.notes || '', 300);
@@ -989,16 +682,8 @@ app.post('/api/recovery/:matchId/handover', requireAuth, (req, res) => {
   }
 });
 
-app.post('/api/recovery/:matchId/complete', requireAuth, (req, res) => {
+app.post('/api/recovery/:matchId/complete', (req, res) => {
   try {
-    const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(req.params.matchId);
-    if (!match) {
-      return res.status(404).json({ error: 'Match not found.' });
-    }
-    if (!canParticipateInMatch(req.user, match)) {
-      return res.status(403).json({ error: 'Not authorized to close this recovery case.' });
-    }
-
     const notes = cleanText(req.body?.notes || '', 300);
     const event = orchestrateRecoveryComplete({
       matchId: req.params.matchId,
@@ -1010,10 +695,7 @@ app.post('/api/recovery/:matchId/complete', requireAuth, (req, res) => {
   }
 });
 
-// ============================================================================
-// NOTIFICATIONS & AGENT LOGS
-// ============================================================================
-
+// Notifications (Agent 4)
 app.get('/api/notifications', (_req, res) => {
   const rows = db
     .prepare('SELECT * FROM notifications ORDER BY created_at DESC')
@@ -1036,16 +718,17 @@ app.get('/api/notifications', (_req, res) => {
   res.json({ notifications: rows, unreadCount });
 });
 
-app.patch('/api/notifications/:id/read', requireAuth, (req, res) => {
+app.patch('/api/notifications/:id/read', (req, res) => {
   db.prepare('UPDATE notifications SET is_read = 1 WHERE id = ?').run(req.params.id);
   res.json({ ok: true });
 });
 
-app.post('/api/notifications/read-all', requireAuth, (_req, res) => {
+app.post('/api/notifications/read-all', (_req, res) => {
   db.prepare('UPDATE notifications SET is_read = 1').run();
   res.json({ ok: true });
 });
 
+// Agent Execution Log
 app.get('/api/agents/runs', (req, res) => {
   const limit = Math.min(100, Number(req.query.limit) || 40);
   const rows = db
@@ -1071,7 +754,8 @@ app.get('/api/agents/runs', (req, res) => {
   res.json({ runs: rows });
 });
 
-app.post('/api/demo/reset', requireAuth, (_req, res) => {
+// Reset demo data for repeatable walkthroughs
+app.post('/api/demo/reset', (_req, res) => {
   ensureDemoAssets(uploadDir);
   const resSeed = seedDemoData(true);
   res.json({ ok: true, ...resSeed });
@@ -1096,7 +780,7 @@ if (process.env.NODE_ENV !== 'test') {
     console.log(
       `FINDORA server listening on http://localhost:${PORT} (Gemini Vision: ${
         isGeminiConfigured() ? 'enabled' : 'manual fallback mode'
-      } | Google OAuth: ${isGoogleOAuthConfigured() ? 'enabled' : 'not configured'})`
+      })`
     );
   });
 }

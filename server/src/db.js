@@ -19,22 +19,8 @@ db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA foreign_keys = ON;
 
-  CREATE TABLE IF NOT EXISTS users (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    email TEXT NOT NULL UNIQUE,
-    password_hash TEXT DEFAULT '',
-    password_salt TEXT DEFAULT '',
-    google_sub TEXT UNIQUE,
-    avatar_url TEXT DEFAULT '',
-    role TEXT NOT NULL DEFAULT 'user',
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
   CREATE TABLE IF NOT EXISTS reports (
     id TEXT PRIMARY KEY,
-    user_id TEXT DEFAULT '',
     type TEXT NOT NULL CHECK (type IN ('lost', 'found')),
     title TEXT NOT NULL,
     category TEXT NOT NULL,
@@ -82,7 +68,6 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS verifications (
     id TEXT PRIMARY KEY,
     match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
-    claimant_user_id TEXT DEFAULT '',
     claimant_name TEXT NOT NULL,
     claimant_contact TEXT NOT NULL,
     questions_json TEXT NOT NULL DEFAULT '[]',
@@ -97,7 +82,6 @@ db.exec(`
 
   CREATE TABLE IF NOT EXISTS notifications (
     id TEXT PRIMARY KEY,
-    user_id TEXT DEFAULT '',
     event_type TEXT NOT NULL,
     title TEXT NOT NULL,
     message TEXT NOT NULL,
@@ -143,18 +127,6 @@ db.exec(`
   );
 `);
 
-// Safe migrations for pre-existing local SQLite databases
-function ensureColumn(table, column, definition) {
-  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
-  if (!cols.some((c) => c.name === column)) {
-    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
-  }
-}
-
-ensureColumn('reports', 'user_id', "TEXT DEFAULT ''");
-ensureColumn('verifications', 'claimant_user_id', "TEXT DEFAULT ''");
-ensureColumn('notifications', 'user_id', "TEXT DEFAULT ''");
-
 export function parseJsonSafe(raw, fallback) {
   if (!raw || typeof raw !== 'string') return fallback;
   try {
@@ -184,7 +156,6 @@ export function serializePublicReport(row) {
   const clues = parseJsonSafe(row.private_clues, []);
   return {
     id: row.id,
-    ownerUserId: row.user_id || '',
     type: row.type,
     title: row.title,
     category: row.category,

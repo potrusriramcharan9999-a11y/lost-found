@@ -1,18 +1,13 @@
 const BASE = '';
 
 async function request(url, options = {}) {
-  const res = await fetch(`${BASE}${url}`, {
-    credentials: 'include',
-    ...options,
-  });
+  const res = await fetch(`${BASE}${url}`, options);
   const contentType = res.headers.get('content-type') || '';
   const data = contentType.includes('application/json') ? await res.json() : await res.text();
   if (!res.ok) {
     const message =
       typeof data === 'object' && data?.error ? data.error : `Request failed (${res.status})`;
-    const err = new Error(message);
-    err.status = res.status;
-    throw err;
+    throw new Error(message);
   }
   return data;
 }
@@ -21,40 +16,6 @@ export const api = {
   health: () => request('/api/health'),
   dashboard: () => request('/api/dashboard'),
 
-  // Auth & Profile
-  getAuthConfig: () => request('/api/auth/config'),
-  me: () => request('/api/auth/me'),
-  register: (payload) =>
-    request('/api/auth/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
-  login: (payload) =>
-    request('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
-  loginWithGoogle: (credential) =>
-    request('/api/auth/google', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ credential }),
-    }),
-  logout: () =>
-    request('/api/auth/logout', {
-      method: 'POST',
-    }),
-  updateProfile: (payload) =>
-    request('/api/auth/profile', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
-  getProfileSummary: () => request('/api/profile/summary'),
-
-  // Vision & Reports
   analyzeImage: (file, hints = {}) => {
     const formData = new FormData();
     formData.append('image', file);
@@ -95,7 +56,6 @@ export const api = {
       method: 'POST',
     }),
 
-  // Matches
   getMatches: (params = {}) => {
     const qs = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => {
@@ -112,7 +72,6 @@ export const api = {
       method: 'POST',
     }),
 
-  // Verifications
   getVerifications: () => request('/api/verifications'),
 
   startVerification: (payload) =>
@@ -136,7 +95,6 @@ export const api = {
       body: JSON.stringify({ decision, reviewerNote }),
     }),
 
-  // Recovery
   getRecovery: () => request('/api/recovery'),
 
   arrangeHandover: (matchId, payload) =>
@@ -153,7 +111,6 @@ export const api = {
       body: JSON.stringify({ notes }),
     }),
 
-  // Notifications & Agents
   getNotifications: () => request('/api/notifications'),
 
   markNotificationRead: (id) =>

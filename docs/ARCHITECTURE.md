@@ -3,11 +3,11 @@
 ## 1. How FINDORA Works
 FINDORA transforms lost-and-found management from a passive list of posts into an active, privacy-preserving investigation pipeline:
 
-1. **Authenticated Intake:** A student or venue staff member signs in (email/password or Google Sign-In) and files a Lost or Found report, optionally uploading a photograph.
-2. **Visual Extraction (Agent 1):** The Vision Agent validates the image, calls Google Gemini Vision (`gemini-2.5-flash`) if `GEMINI_API_KEY` is configured, and extracts structured JSON attributes (`category`, `itemType`, `primaryColor`, `secondaryColors`, `brand`, `shape`, `material`, `distinctiveFeatures`). Users can review and edit these attributes before or after saving.
+1. **Guided Visual Intake:** A user files a Lost or Found report (`/report/lost` or `/report/found`), optionally uploading a photograph.
+2. **Visual Extraction (Agent 1):** The Vision Agent validates the image, calls Google Gemini Vision (`gemini-2.5-flash`) if `GEMINI_API_KEY` is configured, and extracts structured JSON attributes (`category`, `itemType`, `primaryColor`, `secondaryColors`, `brand`, `shape`, `material`, `distinctiveFeatures`). Users can review and edit these attributes before saving or later on `/reports/:id`.
 3. **Bidirectional Reverse Discovery (Agent 2):** On report submission, the Central Orchestrator invokes the Matching Agent to compare the new report against all unresolved reports of the opposite type (`found → lost` or `lost → found`). Qualifying pairs are persisted with normalized weighted scores, matching traits, conflicting traits, and a plain-language explanation.
 4. **Alerts & Case Opening (Agents 4 & 5):** The Recovery Coordinator initializes the case timeline at `reported` and advances matched pairs to `matched`, while the Notification Agent persists in-app alerts.
-5. **Blind Ownership Verification (Agent 3):** A match score never grants ownership. Finders store sealed `private_clues` that are stripped from all public API payloads. When a claimant challenges a match, the Verification Agent issues non-leading prompts and evaluates answers against sealed evidence via Gemini semantic comparison or deterministic token/numeric matching. Uncertain cases enter `needs_review` for manual finder/coordinator approval.
+5. **Blind Ownership Verification (Agent 3):** A match score never grants ownership. Finders store sealed `private_clues` that are stripped from all public API payloads. When a claimant challenges a match, the Verification Agent issues non-leading prompts and evaluates answers against sealed evidence via Gemini semantic comparison or deterministic token/numeric matching. Uncertain cases enter `needs_review` for manual review.
 6. **Coordinated Handover & Closure (Agent 5):** Once `verified`, the Recovery Coordinator schedules a campus pickup location/time, issues a confirmation code (`FND-XXXX`), and transitions both reports to `recovered`.
 
 ---
@@ -17,31 +17,28 @@ FINDORA transforms lost-and-found management from a passive list of posts into a
 ### Frontend (`client/`)
 - **Framework:** React 19 + Vite 6 + Tailwind CSS v4 + React Router v7 + Lucide React.
 - **Design System:** Warm ivory (`#FAF9F6`), deep charcoal (`#151514`), muted stone (`#5C5B57`), hairline borders (`#E5E2D9`), restrained cobalt blue (`#1D4ED8`), and `Instrument Serif` + `Inter` + `JetBrains Mono` typography.
-- **State & Auth:** `AuthContext` (`client/src/context/AuthContext.jsx`) fetches `/api/auth/config` and `/api/auth/me` on boot and wraps protected routes (`Workspace`, `Report Lost`, `Report Found`, `Verification`, `Notifications`, `Recovery`, `Profile`) inside `ProtectedRoute`.
-- **API Client:** `client/src/api/client.js` centralizes HTTP calls with `credentials: 'include'` so HTTP-only session cookies flow automatically across Vite's `/api` dev proxy and in production.
+- **API Client:** `client/src/api/client.js` centralizes HTTP calls across Vite's `/api` dev proxy and production static serving.
 
 ### Backend (`server/`)
 - **Runtime:** Node.js 24 ES Modules + Express 4.
-- **Environment Bootstrap:** `server/src/env.js` loads `.env` from both the repository root and `server/` before `db.js` or `index.js` execute, ensuring `GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`, `DATABASE_PATH`, and `JWT_SECRET` are always resolved regardless of working directory.
+- **Environment Bootstrap:** `server/src/env.js` loads `.env` from both the repository root and `server/` before `db.js` or `index.js` execute, ensuring `GEMINI_API_KEY` and `DATABASE_PATH` are always resolved regardless of working directory.
 - **Modular Structure:**
-  - `server/src/index.js`: Express app, Multer file validation, auth & resource endpoints, static serving of `client/dist` in production.
-  - `server/src/auth.js`: `scrypt` password hashing, HMAC-SHA256 JWT signing/verification, HTTP-only cookie management, Google ID token verification, `attachUser` & `requireAuth` middleware.
-  - `server/src/db.js`: SQLite initialization (`node:sqlite`), idempotent column migrations, public report serializer (`serializePublicReport`), contact masking.
+  - `server/src/index.js`: Express app, Multer file validation, REST API routes, static serving of `client/dist` in production.
+  - `server/src/db.js`: SQLite initialization (`node:sqlite`), public report serializer (`serializePublicReport`), contact masking.
   - `server/src/agents/*`: 5 specialized agent modules + central `orchestrator.js`.
 
 ---
 
 ## 3. Database Structure (SQLite)
 
-SQLite (`node:sqlite` `DatabaseSync`, WAL mode + `PRAGMA foreign_keys = ON`) stores 7 relational tables:
+SQLite (`node:sqlite` `DatabaseSync`, WAL mode + `PRAGMA foreign_keys = ON`) stores 6 relational tables:
 
 | Table | Purpose | Key Columns & Constraints |
 | --- | --- | --- |
-| `users` | Registered email & Google OAuth accounts | `id` PK, `email` UNIQUE, `password_hash`, `password_salt`, `google_sub` UNIQUE, `role` (`user` \| `coordinator`) |
-| `reports` | Lost & found item records | `id` PK, `user_id`, `type` (`lost` \| `found`), visual JSON traits, `analysis_source`, `private_clues` (sealed JSON), `status`, `is_demo` |
+| `reports` | Lost & found item records | `id` PK, `type` (`lost` \| `found`), visual JSON traits, `analysis_source`, `private_clues` (sealed JSON), `status`, `is_demo` |
 | `matches` | Candidate lost/found pairs | `id` PK, `lost_report_id` FK, `found_report_id` FK, `UNIQUE(lost_report_id, found_report_id)`, `score`, `confidence_tier`, `breakdown_json`, `matching_characteristics`, `conflicting_characteristics`, `discovered_direction` |
-| `verifications` | Ownership challenge sessions | `id` PK, `match_id` FK, `claimant_user_id`, `questions_json` (prompts only), `claimant_answers_json`, `evaluation_json`, `status` |
-| `notifications` | Real event-linked in-app alerts | `id` PK, `user_id`, `event_type`, `title`, `message`, `related_match_id`, `is_read` |
+| `verifications` | Ownership challenge sessions | `id` PK, `match_id` FK, `questions_json` (prompts only), `claimant_answers_json`, `evaluation_json`, `status` |
+| `notifications` | Real event-linked in-app alerts | `id` PK, `event_type`, `title`, `message`, `related_match_id`, `is_read` |
 | `agent_runs` | Verifiable multi-agent execution trace | `id` PK, `workflow_id`, `agent_name`, `task_title`, `status`, `input_summary`, `output_summary`, `duration_ms` |
 | `recovery_events` | Timestamped case progression ledger | `id` PK, `match_id` FK, `report_id` FK, `stage`, `handover_location`, `handover_time`, `handover_code`, `actor` |
 
@@ -73,8 +70,7 @@ Every `(lostReport, foundReport)` pair is scored deterministically across 6 weig
 - `serializePublicReport()` and `serializeVerification()` explicitly omit `private_clues` and clue `answer` fields.
 - `buildVerificationQuestions()` turns each confidential clue into a non-leading question (`questions_json`).
 - **Never auto-approves on match score:** If `privateClues.length === 0`, the case automatically routes to `needs_review` (`score: 0`).
-- **Evaluation:** Combines Gemini semantic scoring (if configured) or deterministic token recall + exact numeric verification (`4829`, `2026`). Scores `>=75%` with zero mismatches become `verified`; `35%–74%` become `needs_review`; `<35%` become `rejected`.
-- **Authorization:** Only the claimant can submit answers; only the found-item owner or a `coordinator` can approve/reject a `needs_review` claim.
+- **Evaluation:** Combines Gemini semantic scoring (if configured) or deterministic token recall + exact numeric verification. Scores `>=75%` with zero mismatches become `verified`; `35%–74%` become `needs_review`; `<35%` become `rejected`.
 
 ---
 
@@ -87,28 +83,21 @@ All 5 agents live under `server/src/agents/` and are coordinated by `orchestrato
 - **`Notification Agent`**: Inserts event-tied rows into `notifications`.
 - **`Recovery Coordinator`**: Validates stage transitions via `VALID_STAGE_TRANSITIONS`, prevents invalid jumps, issues pickup codes, and syncs both `matches` and `reports` statuses.
 
-Every orchestrator function (`orchestrateReportSubmission`, `orchestrateFullMatchScan`, `orchestrateVerificationStart`, `orchestrateVerificationSubmit`, `orchestrateVerificationReview`, `orchestrateHandover`, `orchestrateRecoveryComplete`) writes timestamped `agent_runs` rows with real input/output summaries and measured millisecond durations.
+Every orchestrator function writes timestamped `agent_runs` rows with real input/output summaries and measured millisecond durations.
 
 ---
 
-## 8. Authentication & Google OAuth (`server/src/auth.js`)
-- **Email/Password:** Passwords are salted with 16 random bytes and hashed using `crypto.scryptSync(..., 64)`; verification uses `crypto.timingSafeEqual`.
-- **Sessions:** Signed HMAC-SHA256 JWT tokens stored in `HttpOnly`, `SameSite=Lax` cookies (`findora_token`), also accepted via `Authorization: Bearer` headers.
-- **Google Sign-In / Sign-Up:** Frontend loads Google Identity Services (`https://accounts.google.com/gsi/client`) when `GOOGLE_CLIENT_ID` is configured. The resulting Google ID token is verified server-side against Google's `tokeninfo` endpoint (`aud === GOOGLE_CLIENT_ID` and `email_verified === true`), creating or linking the user by `google_sub` / `email`.
-
----
-
-## 9. Security Mechanisms
-- **No Secret Leakage:** `.gitignore` excludes `.env`, `server/.env`, `node_modules/`, `client/dist/`, `server/data/*.db*`, and `server/uploads/user-*`. `GEMINI_API_KEY` and `JWT_SECRET` exist strictly on the server.
+## 8. Security Mechanisms
+- **No Secret Leakage:** `.gitignore` excludes `.env`, `server/.env`, `node_modules/`, `client/dist/`, `server/data/`, and `server/uploads/user-*`. `GEMINI_API_KEY` stays strictly on the server.
 - **Upload Hardening:** Multer restricts uploads to `image/jpeg`, `image/png`, and `image/webp`, capped at 5 MB, with randomized safe filenames (`user-<timestamp>-<hex>.ext`).
-- **Role & Ownership Enforcement:** Protected endpoints reject unauthenticated requests (`401`) and cross-user tampering (`403`) on report edits, vision re-runs, claim submissions, manual reviews, and handover actions.
+- **Private Clue Isolation:** Private clues are stored separately in SQLite and stripped from all public API responses and verification prompts.
 
 ---
 
-## 10. Important Files & Folders
+## 9. Important Files & Folders
 ```text
 lost-found/
-├── .env.example                 # Template for PORT, GEMINI_API_KEY, GOOGLE_CLIENT_ID, JWT_SECRET
+├── .env.example                 # Template for PORT, GEMINI_API_KEY, DATABASE_PATH
 ├── .gitignore                   # Excludes node_modules, .env, SQLite DBs, dist, user uploads
 ├── render.yaml                  # Single-service deployment blueprint
 ├── package.json                 # Root dev, build, start, install:all scripts
@@ -117,10 +106,9 @@ lost-found/
 ├── server/
 │   ├── src/
 │   │   ├── env.js               # Root + server .env loader
-│   │   ├── index.js             # Express API, Multer uploads, auth & authorization routes
-│   │   ├── auth.js              # scrypt hashing, JWT cookies, Google ID token verification
-│   │   ├── db.js                # node:sqlite schema, migrations, privacy-safe serializers
-│   │   ├── seed.js              # Demo campus items & demo users
+│   │   ├── index.js             # Express API, Multer uploads, routes
+│   │   ├── db.js                # node:sqlite schema, privacy-safe serializers
+│   │   ├── seed.js              # Demo campus items & workflows
 │   │   ├── demoAssets.js        # Lightweight curated SVG studio item assets
 │   │   ├── utils/validation.js  # Input sanitization & recovery transition state machine
 │   │   └── agents/              # visionAgent, matchingAgent, verificationAgent, notificationAgent, recoveryCoordinator, orchestrator
@@ -128,18 +116,17 @@ lost-found/
 └── client/
     ├── index.html & vite.config.js
     └── src/
-        ├── api/client.js        # Typed fetch wrapper with credentials
-        ├── context/AuthContext.jsx
-        ├── components/          # Navbar, ProtectedRoute, AgentTimeline, RecoveryStepper, StatusPill
-        └── pages/               # Landing, Auth, Profile, Workspace, Report, ReportDetail, Browse, Matches, InvestigationDetail, Verification, Notifications, Recovery
+        ├── api/client.js        # Fetch wrapper
+        ├── components/          # Navbar, AgentTimeline, RecoveryStepper, StatusPill
+        └── pages/               # Landing, Workspace, Report, ReportDetail, Browse, Matches, InvestigationDetail, Verification, Notifications, Recovery
 ```
 
 ---
 
-## 11. Installation, Configuration & Deployment
+## 10. Installation, Configuration & Deployment
 See [README.md](../README.md) for step-by-step local installation, `.env` configuration, and demo walkthrough instructions.
 
 For single-service cloud deployment (e.g., Render via `render.yaml`):
 - **Build Command:** `npm run install:all && npm run build`
 - **Start Command:** `npm start`
-- **Environment Variables:** Set `NODE_ENV=production`, `GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`, `JWT_SECRET`, and `DATABASE_PATH=/var/data/findora.db` (pointing to a persistent volume).
+- **Environment Variables:** Set `NODE_ENV=production`, `GEMINI_API_KEY`, and `DATABASE_PATH=/var/data/findora.db` (pointing to a persistent volume).

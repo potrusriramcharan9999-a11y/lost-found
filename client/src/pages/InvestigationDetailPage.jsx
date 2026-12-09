@@ -11,7 +11,6 @@ import {
   Clock,
 } from 'lucide-react';
 import { api } from '../api/client.js';
-import { useAuth } from '../context/AuthContext.jsx';
 import { AgentTimeline } from '../components/AgentTimeline.jsx';
 import { RecoveryStepper } from '../components/RecoveryStepper.jsx';
 import { DemoBadge, StatusPill, formatExactTime } from '../components/StatusPill.jsx';
@@ -19,7 +18,6 @@ import { DemoBadge, StatusPill, formatExactTime } from '../components/StatusPill
 export function InvestigationDetailPage({ onRefreshNotifications }) {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
 
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -45,9 +43,6 @@ export function InvestigationDetailPage({ onRefreshNotifications }) {
       setDetail(res);
       if (res.match?.lostReport?.reporterName && !claimantName) {
         setClaimantName(res.match.lostReport.reporterName);
-      }
-      if (user?.email && !claimantContact) {
-        setClaimantContact(user.email);
       }
       onRefreshNotifications?.();
     } catch (err) {
@@ -365,23 +360,7 @@ export function InvestigationDetailPage({ onRefreshNotifications }) {
             </h2>
           </div>
 
-          {!user && effectiveStage !== 'recovered' && (
-            <div className="p-4 bg-[#FAF9F6] border border-[#E5E2D9] space-y-3">
-              <p className="text-[13px] text-[#5C5B57]">
-                Sign in to initiate ownership verification, schedule campus handover, or close
-                this case.
-              </p>
-              <Link
-                to="/auth"
-                state={{ from: `/investigations/${id}` }}
-                className="inline-flex items-center justify-center w-full py-2.5 bg-[#151514] text-[#FAF9F6] text-[13px] font-medium hover:bg-[#1D4ED8] rounded-sm"
-              >
-                Sign In to Continue
-              </Link>
-            </div>
-          )}
-
-          {user && effectiveStage === 'matched' && (
+          {effectiveStage === 'matched' && (
             <form onSubmit={handleStartVerification} className="space-y-4">
               <div className="p-3.5 bg-[#FEF6EC] border border-[#FDE6BA] text-[12px] text-[#92400E]">
                 A {match.score}% match score is never proof of ownership. Initiate blind
@@ -422,7 +401,7 @@ export function InvestigationDetailPage({ onRefreshNotifications }) {
             </form>
           )}
 
-          {user && effectiveStage === 'verification_pending' && (
+          {effectiveStage === 'verification_pending' && (
             <div className="space-y-4">
               <div className="p-4 bg-[#FEF6EC] border border-[#FDE6BA] text-[13px] text-[#92400E]">
                 Verification check {latestVer?.id || ''} is currently{' '}
@@ -438,7 +417,7 @@ export function InvestigationDetailPage({ onRefreshNotifications }) {
             </div>
           )}
 
-          {user && effectiveStage === 'verified' && (
+          {effectiveStage === 'verified' && (
             <form onSubmit={handleArrangeHandover} className="space-y-4">
               <div className="p-3.5 bg-[#ECFDF5] border border-[#B7F0D6] text-[12px] text-[#047857]">
                 Ownership verified! Schedule a safe campus handover location and time slot.
@@ -489,7 +468,7 @@ export function InvestigationDetailPage({ onRefreshNotifications }) {
             </form>
           )}
 
-          {user && effectiveStage === 'handover_arranged' && (
+          {effectiveStage === 'handover_arranged' && (
             <div className="space-y-4">
               {recoveryEvents
                 .filter((e) => e.stage === 'handover_arranged')

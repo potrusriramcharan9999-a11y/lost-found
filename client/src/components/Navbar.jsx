@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { Bell, Compass, LogIn, Menu, Plus, ShieldCheck, User, X } from 'lucide-react';
-import { useAuth } from '../context/AuthContext.jsx';
+import { Bell, Compass, Menu, Plus, ShieldCheck, X } from 'lucide-react';
 
 const NAV_ITEMS = [
   { to: '/workspace', label: 'Workspace' },
@@ -15,7 +14,6 @@ export function Navbar({ unreadCount = 0 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const isLanding = location.pathname === '/';
-  const { user } = useAuth();
 
   return (
     <header
@@ -84,25 +82,6 @@ export function Navbar({ unreadCount = 0 }) {
           >
             Report Lost
           </Link>
-
-          {user ? (
-            <Link
-              to="/profile"
-              title={`Signed in as ${user.email}`}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium border border-[#E5E2D9] bg-[#FAF9F6] text-[#151514] hover:border-[#151514] rounded-sm transition-colors"
-            >
-              <User className="w-3.5 h-3.5 text-[#1D4ED8]" />
-              <span className="max-w-[96px] truncate">{user.name}</span>
-            </Link>
-          ) : (
-            <Link
-              to="/auth"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium border border-[#D8D4C9] bg-white text-[#5C5B57] hover:text-[#151514] hover:border-[#151514] rounded-sm transition-colors"
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              Sign In
-            </Link>
-          )}
 
           <button
             type="button"

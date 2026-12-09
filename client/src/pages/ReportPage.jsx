@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -12,7 +12,6 @@ import {
   Upload,
 } from 'lucide-react';
 import { api } from '../api/client.js';
-import { useAuth } from '../context/AuthContext.jsx';
 import { AgentTimeline } from '../components/AgentTimeline.jsx';
 
 const CATEGORIES = [
@@ -40,7 +39,6 @@ const CAMPUS_ZONES = [
 
 export function ReportPage({ mode = 'lost', onCreated }) {
   const navigate = useNavigate();
-  const { user } = useAuth();
   const isFound = mode === 'found';
 
   const [step, setStep] = useState(1);
@@ -67,19 +65,9 @@ export function ReportPage({ mode = 'lost', onCreated }) {
     locationName: '',
     locationZone: 'Engineering Quad',
     eventTime: new Date().toISOString().slice(0, 16),
-    reporterName: user?.name || '',
-    reporterContact: user?.email || '',
+    reporterName: '',
+    reporterContact: '',
   });
-
-  useEffect(() => {
-    if (user) {
-      setForm((prev) => ({
-        ...prev,
-        reporterName: prev.reporterName || user.name,
-        reporterContact: prev.reporterContact || user.email,
-      }));
-    }
-  }, [user]);
 
   const [privateClues, setPrivateClues] = useState([
     { prompt: '', answer: '', category: 'unique_mark' },
