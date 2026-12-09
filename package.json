@@ -2,12 +2,19 @@
   "name": "findora",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "FINDORA — AI-Powered Lost & Found Detective",
   "engines": {
     "node": ">=22.5.0"
   },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "multer": "^1.4.5-lts.1"
+  },
   "scripts": {
-    "install:all": "npm --prefix server install && npm --prefix client install",
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
     "dev": "node scripts/dev.mjs",
     "dev:server": "npm --prefix server run dev",
     "dev:client": "npm --prefix client run dev",

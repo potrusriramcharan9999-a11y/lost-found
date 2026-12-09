@@ -1,6 +1,7 @@
 import './env.js';
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,7 +10,9 @@ const repoRoot = path.resolve(__dirname, '../..');
 
 const configuredPath = process.env.DATABASE_PATH
   ? path.resolve(repoRoot, process.env.DATABASE_PATH)
-  : path.resolve(__dirname, '../data/findora.db');
+  : process.env.VERCEL
+    ? path.join(os.tmpdir(), 'findora.db')
+    : path.resolve(__dirname, '../data/findora.db');
 
 fs.mkdirSync(path.dirname(configuredPath), { recursive: true });
 

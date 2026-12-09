@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -29,10 +30,16 @@ import { seedDemoData } from './seed.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const serverRoot = path.resolve(__dirname, '..');
-const uploadDir = path.join(serverRoot, 'uploads');
+const bundledUploadDir = path.join(serverRoot, 'uploads');
+const uploadDir = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'findora-uploads')
+  : bundledUploadDir;
 const clientDistDir = path.resolve(serverRoot, '../client/dist');
 
-ensureDemoAssets(uploadDir);
+fs.mkdirSync(uploadDir, { recursive: true });
+if (!process.env.VERCEL) {
+  ensureDemoAssets(uploadDir);
+}
 seedDemoData(false);
 
 const app = express();
@@ -47,6 +54,9 @@ app.use(
 );
 app.use(express.json({ limit: '2mb' }));
 app.use('/uploads', express.static(uploadDir));
+if (bundledUploadDir !== uploadDir) {
+  app.use('/uploads', express.static(bundledUploadDir));
+}
 app.get('/uploads/:filename', (req, res, next) => {
   const safeName = path.basename(req.params.filename || '');
   const row = db
@@ -800,7 +810,7 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: err.message || 'Internal server error.' });
 });
 
-if (process.env.NODE_ENV !== 'test') {
+if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(
       `FINDORA server listening on http://0.0.0.0:${PORT} (Gemini Vision: ${
