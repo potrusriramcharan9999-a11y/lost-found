@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F7F6F1"/>
+      <stop offset="100%" stop-color="#EAE7DE"/>
+    </linearGradient>
+    <linearGradient id="leather" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#784421"/>
+      <stop offset="100%" stop-color="#4A2812"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="480" fill="url(#bg)"/>
+  <ellipse cx="320" cy="368" rx="165" ry="18" fill="#0000001A"/>
+  <rect x="165" y="148" width="310" height="205" rx="22" fill="url(#leather)"/>
+  <rect x="178" y="161" width="284" height="179" rx="15" fill="none" stroke="#C08457" stroke-width="2" stroke-dasharray="6 6" opacity="0.65"/>
+  <rect x="206" y="132" width="128" height="36" rx="6" fill="#1D4ED8"/>
+  <rect x="348" y="136" width="94" height="30" rx="5" fill="#E4E4E7"/>
+  <rect x="385" y="218" width="90" height="64" rx="10" fill="#5D3216" stroke="#8C532A" stroke-width="2"/>
+  <circle cx="410" cy="250" r="8" fill="#D4AF37"/>
+  <text x="32" y="450" font-family="system-ui, sans-serif" font-size="13" fill="#6B6A65" letter-spacing="1.5">DEMO PHOTOGRAPH · COGNAC BIFOLD LEATHER WALLET</text>
+</svg>

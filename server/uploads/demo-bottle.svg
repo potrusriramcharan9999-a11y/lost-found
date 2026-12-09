@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F7F6F2"/>
+      <stop offset="100%" stop-color="#E9E7DF"/>
+    </linearGradient>
+    <linearGradient id="cobalt" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="35%" stop-color="#2563EB"/>
+      <stop offset="75%" stop-color="#1D4ED8"/>
+      <stop offset="100%" stop-color="#172554"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="480" fill="url(#bg)"/>
+  <ellipse cx="320" cy="408" rx="76" ry="14" fill="#00000018"/>
+  <path d="M292 86 C292 64, 348 64, 348 86" fill="none" stroke="#18181B" stroke-width="9" stroke-linecap="round"/>
+  <rect x="282" y="84" width="76" height="32" rx="6" fill="#18181B"/>
+  <rect x="288" y="116" width="64" height="14" fill="#D4D4D8"/>
+  <path d="M262 150 C262 132, 288 128, 320 128 C352 128, 378 132, 378 150 L378 392 C378 402, 370 408, 358 408 L282 408 C270 408, 262 402, 262 392 Z" fill="url(#cobalt)"/>
+  <rect x="276" y="232" width="52" height="52" rx="10" transform="rotate(-7 302 258)" fill="#FAF9F6" opacity="0.94"/>
+  <path d="M289 258 L302 243 L315 258 L302 273 Z" fill="#1D4ED8"/>
+  <path d="M352 342 L364 358" stroke="#93C5FD" stroke-width="2.5" stroke-linecap="round" opacity="0.7"/>
+  <text x="32" y="450" font-family="system-ui, sans-serif" font-size="13" fill="#6B6A65" letter-spacing="1.5">DEMO PHOTOGRAPH · COBALT INSULATED BOTTLE</text>
+</svg>

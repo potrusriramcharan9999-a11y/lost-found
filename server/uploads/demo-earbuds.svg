@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F6F5F1"/>
+      <stop offset="100%" stop-color="#ECEAE2"/>
+    </linearGradient>
+    <linearGradient id="case" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E4E4E7"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="480" fill="url(#bg)"/>
+  <ellipse cx="320" cy="362" rx="115" ry="16" fill="#00000016"/>
+  <rect x="210" y="145" width="220" height="200" rx="56" fill="url(#case)" stroke="#D4D4D8" stroke-width="2"/>
+  <line x1="212" y1="215" x2="428" y2="215" stroke="#D4D4D8" stroke-width="2.5"/>
+  <circle cx="320" cy="248" r="5" fill="#10B981"/>
+  <rect x="200" y="140" width="240" height="210" rx="60" fill="none" stroke="#1D4ED8" stroke-width="7" opacity="0.88"/>
+  <circle cx="445" cy="176" r="14" fill="none" stroke="#71717A" stroke-width="4"/>
+  <text x="32" y="450" font-family="system-ui, sans-serif" font-size="13" fill="#6B6A65" letter-spacing="1.5">DEMO PHOTOGRAPH · WIRELESS EARBUDS IN SILICONE CASE</text>
+</svg>
