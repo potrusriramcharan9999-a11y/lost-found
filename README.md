@@ -2,6 +2,9 @@
 
 > *Every lost item has a story. Let AI find its way home.*
 
+- **Live Deployment (Vercel):** [https://findora-mauve.vercel.app/](https://findora-mauve.vercel.app/)
+- **GitHub Repository:** [https://github.com/potrusriramcharan9999-a11y/lost-found](https://github.com/potrusriramcharan9999-a11y/lost-found)
+
 FINDORA is an intelligent, multi-agent lost-and-found investigation and recovery platform built for college campuses, public spaces, and large events. Rather than acting as a static bulletin board, FINDORA analyzes item photographs with Google Gemini Vision, discovers bidirectional lost/found matches via transparent weighted scoring, verifies ownership through sealed private clues, and coordinates end-to-end physical recovery.
 
 For a deep-dive technical reference, see [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md).
