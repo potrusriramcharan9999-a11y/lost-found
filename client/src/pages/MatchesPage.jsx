@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, AlertTriangle, RefreshCw } from 'lucide-react';
 import { api } from '../api/client.js';
@@ -10,7 +10,7 @@ export function MatchesPage() {
   const [scanning, setScanning] = useState(false);
   const [tierFilter, setTierFilter] = useState('all');
 
-  async function loadMatches(tier = tierFilter) {
+  const loadMatches = useCallback(async (tier) => {
     setLoading(true);
     try {
       const res = await api.getMatches({ tier });
@@ -18,11 +18,11 @@ export function MatchesPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     loadMatches(tierFilter);
-  }, [tierFilter]);
+  }, [tierFilter, loadMatches]);
 
   async function handleScan() {
     setScanning(true);

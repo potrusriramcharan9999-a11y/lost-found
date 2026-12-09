@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, CheckCheck, ArrowRight } from 'lucide-react';
 import { api } from '../api/client.js';
@@ -8,7 +8,7 @@ export function NotificationsPage({ onRefreshNotifications }) {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.getNotifications();
@@ -17,11 +17,11 @@ export function NotificationsPage({ onRefreshNotifications }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, [onRefreshNotifications]);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
 
   async function markRead(id) {
     await api.markNotificationRead(id);

@@ -1,18 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Lock,
-  MapPin,
-  RefreshCw,
-  Save,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Lock, MapPin } from 'lucide-react';
 import { api } from '../api/client.js';
-import { ITEM_CATEGORIES } from '../constants/catalog.js';
+import { AlertBanner } from '../components/FeedbackBanner.jsx';
+import { VisualTraitsEditor } from '../components/report/VisualTraitsEditor.jsx';
 import { DemoBadge, StatusPill, formatExactTime } from '../components/StatusPill.jsx';
 
+/**
+ * Detailed view for a single lost or found report, including visual trait corrections and linked matches.
+ */
 export function ReportDetailPage() {
   const { id } = useParams();
   const [data, setData] = useState(null);
@@ -31,7 +27,7 @@ export function ReportDetailPage() {
     distinctiveFeatures: '',
   });
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
@@ -51,14 +47,13 @@ export function ReportDetailPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [id]);
 
   useEffect(() => {
     load();
-  }, [id]);
+  }, [load]);
 
   const report = data?.report;
-  const canEdit = Boolean(report);
 
   async function handleSaveTraits(e) {
     e.preventDefault();
@@ -143,26 +138,14 @@ export function ReportDetailPage() {
         </h1>
       </div>
 
-      {banner && (
-        <div className="px-4 py-3 bg-[#EFF4FF] border border-[#C7D7FE] text-[13px] text-[#1D4ED8]">
-          {banner}
-        </div>
-      )}
-      {error && (
-        <div className="px-4 py-3 bg-[#FEF2F2] border border-[#FECACA] text-[13px] text-[#B91C1C]">
-          {error}
-        </div>
-      )}
+      <AlertBanner tone="info" message={banner} onDismiss={() => setBanner('')} />
+      <AlertBanner tone="error" message={error} onDismiss={() => setError('')} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         <div className="lg:col-span-6 bg-white border border-[#E5E2D9] p-6 space-y-5">
           <div className="bg-[#FAF9F6] border border-[#E5E2D9] p-4 flex items-center justify-center">
             {report.imageUrl ? (
-              <img
-                src={report.imageUrl}
-                alt={report.title}
-                className="max-h-72 object-contain"
-              />
+              <img src={report.imageUrl} alt={report.title} className="max-h-72 object-contain" />
             ) : (
               <span className="py-20 text-xs font-mono-code text-[#8C8A83]">
                 No Photograph Uploaded
@@ -208,139 +191,16 @@ export function ReportDetailPage() {
           )}
         </div>
 
-        {/* Right: Edit / Re-analyze Traits & Linked Matches */}
         <div className="lg:col-span-6 space-y-6">
-          <div className="bg-white border border-[#E5E2D9] p-6 space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-[18px] font-semibold text-[#151514] flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#1D4ED8]" /> Structured Visual Traits
-              </h2>
-              {canEdit && report.imageUrl && (
-                <button
-                  type="button"
-                  onClick={handleReanalyze}
-                  disabled={reanalyzing}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium border border-[#D8D4C9] bg-[#FAF9F6] hover:border-[#151514] rounded-sm cursor-pointer"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${reanalyzing ? 'animate-spin' : ''}`} />
-                  {reanalyzing ? 'Analyzing...' : 'Re-run Vision AI'}
-                </button>
-              )}
-            </div>
-
-            {canEdit ? (
-              <form onSubmit={handleSaveTraits} className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#5C5B57] mb-1">
-                      Category
-                    </label>
-                    <select
-                      value={editForm.category}
-                      onChange={(e) => setEditForm((p) => ({ ...p, category: e.target.value }))}
-                      className="w-full px-3 py-2 text-[13px] bg-[#FAF9F6] border border-[#D8D4C9]"
-                    >
-                      {ITEM_CATEGORIES.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#5C5B57] mb-1">
-                      Primary Color
-                    </label>
-                    <input
-                      type="text"
-                      value={editForm.primaryColor}
-                      onChange={(e) =>
-                        setEditForm((p) => ({ ...p, primaryColor: e.target.value }))
-                      }
-                      className="w-full px-3 py-2 text-[13px] bg-[#FAF9F6] border border-[#D8D4C9]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#5C5B57] mb-1">
-                      Brand
-                    </label>
-                    <input
-                      type="text"
-                      value={editForm.brand}
-                      onChange={(e) => setEditForm((p) => ({ ...p, brand: e.target.value }))}
-                      className="w-full px-3 py-2 text-[13px] bg-[#FAF9F6] border border-[#D8D4C9]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#5C5B57] mb-1">
-                      Material
-                    </label>
-                    <input
-                      type="text"
-                      value={editForm.material}
-                      onChange={(e) => setEditForm((p) => ({ ...p, material: e.target.value }))}
-                      className="w-full px-3 py-2 text-[13px] bg-[#FAF9F6] border border-[#D8D4C9]"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-[#5C5B57] mb-1">
-                    Distinctive Features (comma separated)
-                  </label>
-                  <input
-                    type="text"
-                    value={editForm.distinctiveFeatures}
-                    onChange={(e) =>
-                      setEditForm((p) => ({ ...p, distinctiveFeatures: e.target.value }))
-                    }
-                    className="w-full px-3 py-2 text-[13px] bg-[#FAF9F6] border border-[#D8D4C9]"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#151514] text-[#FAF9F6] text-[13px] font-medium hover:bg-[#1D4ED8] rounded-sm cursor-pointer"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  {saving ? 'Updating & Re-Scanning...' : 'Save Corrections & Re-Scan Matches'}
-                </button>
-              </form>
-            ) : (
-              <div className="grid grid-cols-2 gap-3 text-[13px]">
-                <div>
-                  <p className="text-[11px] font-mono-code text-[#8C8A83]">CATEGORY</p>
-                  <p className="font-medium text-[#151514]">{report.category}</p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-mono-code text-[#8C8A83]">PRIMARY COLOR</p>
-                  <p className="font-medium text-[#151514]">{report.primaryColor || '—'}</p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-mono-code text-[#8C8A83]">BRAND</p>
-                  <p className="font-medium text-[#151514]">{report.brand || '—'}</p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-mono-code text-[#8C8A83]">MATERIAL</p>
-                  <p className="font-medium text-[#151514]">{report.material || '—'}</p>
-                </div>
-                <div className="col-span-2 pt-2">
-                  <p className="text-[11px] font-mono-code text-[#8C8A83] mb-1.5">
-                    DISTINCTIVE FEATURES
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(report.distinctiveFeatures || []).map((f, idx) => (
-                      <span
-                        key={idx}
-                        className="px-2.5 py-1 text-[11px] bg-[#FAF9F6] border border-[#E5E2D9]"
-                      >
-                        {f}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
+          <VisualTraitsEditor
+            report={report}
+            editForm={editForm}
+            setEditForm={setEditForm}
+            saving={saving}
+            reanalyzing={reanalyzing}
+            onSaveTraits={handleSaveTraits}
+            onReanalyze={handleReanalyze}
+          />
 
           <div className="bg-white border border-[#E5E2D9] p-6 space-y-4">
             <h2 className="text-[18px] font-semibold text-[#151514]">

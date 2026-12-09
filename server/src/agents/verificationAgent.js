@@ -1,20 +1,6 @@
 import { cleanText } from '../utils/validation.js';
 import { callGeminiJson, isGeminiConfigured } from '../utils/geminiClient.js';
-
-const STOP_WORDS = new Set([
-  'the', 'and', 'for', 'with', 'that', 'this', 'there', 'was', 'were', 'has', 'have',
-  'had', 'its', 'inside', 'front', 'back', 'side', 'near', 'about', 'some', 'yes', 'no',
-]);
-
-function normalizeTokens(text) {
-  if (!text || typeof text !== 'string') return [];
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .split(/\s+/)
-    .map((w) => w.trim())
-    .filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
-}
+import { tokenizeText } from '../utils/textSimilarity.js';
 
 function deterministicCompare(expectedAnswer, claimantAnswer) {
   const expClean = (expectedAnswer || '').toLowerCase().trim();
@@ -38,8 +24,8 @@ function deterministicCompare(expectedAnswer, claimantAnswer) {
 
   const expNumbers = expClean.match(/\d+/g) || [];
   const ansNumbers = ansClean.match(/\d+/g) || [];
-  const expTokens = normalizeTokens(expClean);
-  const ansTokens = normalizeTokens(ansClean);
+  const expTokens = tokenizeText(expClean);
+  const ansTokens = tokenizeText(ansClean);
   const ansSet = new Set(ansTokens);
 
   let tokenHits = 0;

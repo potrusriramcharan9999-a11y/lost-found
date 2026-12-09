@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Search, Shield } from 'lucide-react';
 import { api } from '../api/client.js';
@@ -14,7 +14,7 @@ export function BrowsePage() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [query, setQuery] = useState('');
 
-  async function loadReports(nextType = typeFilter, nextCat = categoryFilter, nextQ = query) {
+  const loadReports = useCallback(async (nextType, nextCat, nextQ) => {
     setLoading(true);
     try {
       const res = await api.getReports({
@@ -26,11 +26,11 @@ export function BrowsePage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    loadReports();
-  }, [typeFilter, categoryFilter]);
+    loadReports(typeFilter, categoryFilter, '');
+  }, [typeFilter, categoryFilter, loadReports]);
 
   function handleSearchSubmit(e) {
     e.preventDefault();

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client.js';
 import { AgentTimeline } from '../components/AgentTimeline.jsx';
+import { AlertBanner } from '../components/FeedbackBanner.jsx';
 import { DemoBadge, StatusPill, formatRelativeTime } from '../components/StatusPill.jsx';
 
 export function WorkspacePage({ onRefreshNotifications }) {
@@ -20,7 +21,7 @@ export function WorkspacePage({ onRefreshNotifications }) {
   const [banner, setBanner] = useState('');
   const [error, setError] = useState('');
 
-  async function loadWorkspace() {
+  const loadWorkspace = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
@@ -32,11 +33,11 @@ export function WorkspacePage({ onRefreshNotifications }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, [onRefreshNotifications]);
 
   useEffect(() => {
     loadWorkspace();
-  }, []);
+  }, [loadWorkspace]);
 
   async function handleRunScan() {
     try {
@@ -142,24 +143,8 @@ export function WorkspacePage({ onRefreshNotifications }) {
         </div>
       </div>
 
-      {banner && (
-        <div className="px-4 py-3 bg-[#EFF4FF] border border-[#C7D7FE] text-[13px] text-[#1D4ED8] flex items-center justify-between gap-4">
-          <span>{banner}</span>
-          <button
-            type="button"
-            onClick={() => setBanner('')}
-            className="text-xs font-mono-code underline cursor-pointer"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {error && (
-        <div className="px-4 py-3 bg-[#FEF2F2] border border-[#FECACA] text-[13px] text-[#B91C1C]">
-          {error}
-        </div>
-      )}
+      <AlertBanner tone="info" message={banner} onDismiss={() => setBanner('')} />
+      <AlertBanner tone="error" message={error} onDismiss={() => setError('')} />
 
       {/* Real Application Metrics */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Lock, MapPin } from 'lucide-react';
 import { api } from '../api/client.js';
@@ -32,14 +32,14 @@ export function InvestigationDetailPage({ onRefreshNotifications }) {
   const [handoverNotes, setHandoverNotes] = useState('');
   const [busyAction, setBusyAction] = useState(false);
 
-  async function loadDetail() {
+  const loadDetail = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       const res = await api.getMatch(id);
       setDetail(res);
-      if (res.match?.lostReport?.reporterName && !claimantName) {
-        setClaimantName(res.match.lostReport.reporterName);
+      if (res.match?.lostReport?.reporterName) {
+        setClaimantName((prev) => prev || res.match.lostReport.reporterName);
       }
       onRefreshNotifications?.();
     } catch (err) {
@@ -47,11 +47,11 @@ export function InvestigationDetailPage({ onRefreshNotifications }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, [id, onRefreshNotifications]);
 
   useEffect(() => {
     loadDetail();
-  }, [id]);
+  }, [loadDetail]);
 
   async function handleStartVerification(e) {
     e.preventDefault();
