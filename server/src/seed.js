@@ -2,37 +2,8 @@ import { db } from './db.js';
 import { evaluateMatchPair } from './agents/matchingAgent.js';
 import { buildDemoFixtures } from './data/demoFixtures.js';
 
-/**
- * Seeds the SQLite database with clearly labeled campus demonstration items, matches,
- * verifications, recovery events, notifications, and agent runs.
- */
-export function seedDemoData(forceReset = false) {
-  const existingCount = db.prepare('SELECT COUNT(*) AS cnt FROM reports').get()?.cnt || 0;
-  if (existingCount > 0 && !forceReset) {
-    return { seeded: false, reason: 'Database already populated' };
-  }
-
-  if (forceReset) {
-    db.exec(`
-      DELETE FROM recovery_events;
-      DELETE FROM agent_runs;
-      DELETE FROM notifications;
-      DELETE FROM verifications;
-      DELETE FROM matches;
-      DELETE FROM reports;
-    `);
-  }
-
-  const {
-    demoReports,
-    demoMatchSpecs,
-    demoVerifications,
-    demoRecovery,
-    demoNotifs,
-    demoRuns,
-  } = buildDemoFixtures();
-
-  const insertReport = db.prepare(`
+function insertDemoReports(demoReports) {
+  const stmt = db.prepare(`
     INSERT INTO reports (
       id, type, title, category, description, primary_color, secondary_colors,
       brand, shape, material, distinctive_features, location_name, location_zone,
@@ -43,7 +14,7 @@ export function seedDemoData(forceReset = false) {
   `);
 
   for (const r of demoReports) {
-    insertReport.run(
+    stmt.run(
       r.id,
       r.type,
       r.title,
@@ -71,12 +42,13 @@ export function seedDemoData(forceReset = false) {
       r.updated_at
     );
   }
+}
 
+function insertDemoMatches(demoMatchSpecs) {
   const reportById = Object.fromEntries(
     db.prepare('SELECT * FROM reports').all().map((row) => [row.id, row])
   );
-
-  const insertMatch = db.prepare(`
+  const stmt = db.prepare(`
     INSERT INTO matches (
       id, lost_report_id, found_report_id, score, confidence_tier, breakdown_json,
       matching_characteristics, conflicting_characteristics, explanation,
@@ -86,7 +58,7 @@ export function seedDemoData(forceReset = false) {
 
   for (const spec of demoMatchSpecs) {
     const evalRes = evaluateMatchPair(reportById[spec.lostId], reportById[spec.foundId]);
-    insertMatch.run(
+    stmt.run(
       spec.id,
       spec.lostId,
       spec.foundId,
@@ -102,15 +74,17 @@ export function seedDemoData(forceReset = false) {
       spec.updatedAt
     );
   }
+}
 
-  const insertVer = db.prepare(`
+function insertDemoActivity({ demoVerifications, demoRecovery, demoNotifs, demoRuns }) {
+  const verStmt = db.prepare(`
     INSERT INTO verifications (
       id, match_id, claimant_name, claimant_contact, questions_json,
       claimant_answers_json, evaluation_json, status, reviewer_note, is_demo, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
   `);
   for (const v of demoVerifications) {
-    insertVer.run(
+    verStmt.run(
       v.id,
       v.matchId,
       v.claimantName,
@@ -125,36 +99,57 @@ export function seedDemoData(forceReset = false) {
     );
   }
 
-  const insertRec = db.prepare(`
+  const recStmt = db.prepare(`
     INSERT INTO recovery_events (
       id, match_id, report_id, stage, title, notes,
       handover_location, handover_time, handover_code, actor, is_demo, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
   `);
-  for (const row of demoRecovery) {
-    insertRec.run(...row);
-  }
+  for (const row of demoRecovery) recStmt.run(...row);
 
-  const insertNtf = db.prepare(`
+  const ntfStmt = db.prepare(`
     INSERT INTO notifications (
       id, event_type, title, message, recipient_role,
       related_report_id, related_match_id, related_verification_id, is_read, is_demo, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
   `);
-  for (const n of demoNotifs) {
-    insertNtf.run(...n);
-  }
+  for (const n of demoNotifs) ntfStmt.run(...n);
 
-  const insertRun = db.prepare(`
+  const runStmt = db.prepare(`
     INSERT INTO agent_runs (
       id, workflow_id, workflow_name, agent_name, task_title, status,
       input_summary, output_summary, details_json, duration_ms,
       related_report_id, related_match_id, is_demo, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, ?, ?, 1, ?)
   `);
-  for (const r of demoRuns) {
-    insertRun.run(...r);
+  for (const r of demoRuns) runStmt.run(...r);
+}
+
+/**
+ * Seeds the SQLite database with clearly labeled campus demonstration items, matches,
+ * verifications, recovery events, notifications, and agent runs.
+ */
+export function seedDemoData(forceReset = false) {
+  const existingCount = db.prepare('SELECT COUNT(*) AS cnt FROM reports').get()?.cnt || 0;
+  if (existingCount > 0 && !forceReset) {
+    return { seeded: false, reason: 'Database already populated' };
   }
 
-  return { seeded: true, count: demoReports.length };
+  if (forceReset) {
+    db.exec(`
+      DELETE FROM recovery_events;
+      DELETE FROM agent_runs;
+      DELETE FROM notifications;
+      DELETE FROM verifications;
+      DELETE FROM matches;
+      DELETE FROM reports;
+    `);
+  }
+
+  const fixtures = buildDemoFixtures();
+  insertDemoReports(fixtures.demoReports);
+  insertDemoMatches(fixtures.demoMatchSpecs);
+  insertDemoActivity(fixtures);
+
+  return { seeded: true, count: fixtures.demoReports.length };
 }

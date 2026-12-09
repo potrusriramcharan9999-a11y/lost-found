@@ -15,62 +15,49 @@ function markReportMatchedIfNew(reportId, timestamp) {
   }
 }
 
-/**
- * Orchestrates report submission: logs Vision trace, initializes recovery timeline,
- * runs bidirectional Reverse Discovery, and dispatches alerts for newly paired matches.
- */
-export function orchestrateReportSubmission({ reportRow, visionTrace = null }) {
-  const workflowId = generateId('WF');
-  const workflowName =
-    reportRow.type === 'found'
-      ? 'Found Item Intake & Reverse Discovery'
-      : 'Lost Item Intake & Proactive Scan';
-  const agentEvents = [];
-
+function recordVisionStep(workflowId, workflowName, reportRow, visionTrace) {
   if (visionTrace) {
-    agentEvents.push(
-      logAgentRun({
-        workflowId,
-        workflowName,
-        agentName: 'Vision Agent',
-        taskTitle: 'Visual Feature Extraction',
-        status: visionTrace.status || 'completed',
-        inputSummary: visionTrace.inputSummary || `Report ${reportRow.id}`,
-        outputSummary:
-          visionTrace.outputSummary || `Recorded visual attributes for ${reportRow.title}`,
-        details: {
-          analysisSource: reportRow.analysis_source,
-          category: reportRow.category,
-          primaryColor: reportRow.primary_color,
-          brand: reportRow.brand,
-        },
-        durationMs: visionTrace.durationMs || 12,
-        relatedReportId: reportRow.id,
-      })
-    );
-  } else {
-    agentEvents.push(
-      logAgentRun({
-        workflowId,
-        workflowName,
-        agentName: 'Vision Agent',
-        taskTitle: 'Structured Attribute Validation',
-        status: reportRow.analysis_source === 'gemini_vision' ? 'completed' : 'fallback',
-        inputSummary: `Report ${reportRow.id} (${reportRow.title})`,
-        outputSummary:
-          reportRow.analysis_source === 'gemini_vision'
-            ? `Confirmed Gemini Vision traits (${reportRow.category}, ${reportRow.primary_color || 'unspecified'})`
-            : `Saved structured manual traits (${reportRow.category}, ${reportRow.primary_color || 'unspecified'})`,
-        details: {
-          analysisSource: reportRow.analysis_source,
-          distinctiveFeatures: parseJsonSafe(reportRow.distinctive_features, []),
-        },
-        durationMs: 8,
-        relatedReportId: reportRow.id,
-      })
-    );
+    return logAgentRun({
+      workflowId,
+      workflowName,
+      agentName: 'Vision Agent',
+      taskTitle: 'Visual Feature Extraction',
+      status: visionTrace.status || 'completed',
+      inputSummary: visionTrace.inputSummary || `Report ${reportRow.id}`,
+      outputSummary:
+        visionTrace.outputSummary || `Recorded visual attributes for ${reportRow.title}`,
+      details: {
+        analysisSource: reportRow.analysis_source,
+        category: reportRow.category,
+        primaryColor: reportRow.primary_color,
+        brand: reportRow.brand,
+      },
+      durationMs: visionTrace.durationMs || 12,
+      relatedReportId: reportRow.id,
+    });
   }
 
+  return logAgentRun({
+    workflowId,
+    workflowName,
+    agentName: 'Vision Agent',
+    taskTitle: 'Structured Attribute Validation',
+    status: reportRow.analysis_source === 'gemini_vision' ? 'completed' : 'fallback',
+    inputSummary: `Report ${reportRow.id} (${reportRow.title})`,
+    outputSummary:
+      reportRow.analysis_source === 'gemini_vision'
+        ? `Confirmed Gemini Vision traits (${reportRow.category}, ${reportRow.primary_color || 'unspecified'})`
+        : `Saved structured manual traits (${reportRow.category}, ${reportRow.primary_color || 'unspecified'})`,
+    details: {
+      analysisSource: reportRow.analysis_source,
+      distinctiveFeatures: parseJsonSafe(reportRow.distinctive_features, []),
+    },
+    durationMs: 8,
+    relatedReportId: reportRow.id,
+  });
+}
+
+function initializeCaseTimelineStep(workflowId, workflowName, reportRow) {
   const recStart = Date.now();
   recordRecoveryEvent({
     reportId: reportRow.id,
@@ -79,56 +66,25 @@ export function orchestrateReportSubmission({ reportRow, visionTrace = null }) {
     notes: `${reportRow.title} logged at ${reportRow.location_name} (${reportRow.location_zone}).`,
     actor: reportRow.reporter_name,
   });
-  agentEvents.push(
-    logAgentRun({
-      workflowId,
-      workflowName,
-      agentName: 'Recovery Coordinator',
-      taskTitle: 'Initialize Case Timeline',
-      status: 'completed',
-      inputSummary: `New ${reportRow.type} report ${reportRow.id}`,
-      outputSummary: `Case opened at stage "reported" for ${reportRow.title}`,
-      durationMs: Date.now() - recStart + 4,
-      relatedReportId: reportRow.id,
-    })
-  );
 
-  const oppositeType = reportRow.type === 'found' ? 'lost' : 'found';
-  const candidates = db
-    .prepare("SELECT * FROM reports WHERE type = ? AND status != 'recovered'")
-    .all(oppositeType);
-
-  const matchResult = runMatchingAgent({
-    targetReport: reportRow,
-    candidateReports: candidates,
+  return logAgentRun({
+    workflowId,
+    workflowName,
+    agentName: 'Recovery Coordinator',
+    taskTitle: 'Initialize Case Timeline',
+    status: 'completed',
+    inputSummary: `New ${reportRow.type} report ${reportRow.id}`,
+    outputSummary: `Case opened at stage "reported" for ${reportRow.title}`,
+    durationMs: Date.now() - recStart + 4,
+    relatedReportId: reportRow.id,
   });
-  const savedMatches = persistDiscoveredMatches(matchResult.candidates, false);
+}
 
-  agentEvents.push(
-    logAgentRun({
-      workflowId,
-      workflowName,
-      agentName: 'Matching Agent',
-      taskTitle:
-        reportRow.type === 'found'
-          ? 'Reverse Discovery Against Lost Reports'
-          : 'Discovery Against Found Reports',
-      status: matchResult.status,
-      inputSummary: matchResult.inputSummary,
-      outputSummary: matchResult.outputSummary,
-      details: {
-        direction: reportRow.type === 'found' ? 'found_to_lost' : 'lost_to_found',
-        matchesFound: savedMatches.length,
-        topScore: savedMatches[0]?.score || 0,
-      },
-      durationMs: matchResult.durationMs,
-      relatedReportId: reportRow.id,
-      relatedMatchId: savedMatches[0]?.id || '',
-    })
-  );
-
-  const createdNotifications = [];
+function handleDiscoveredMatches({ workflowId, workflowName, reportRow, savedMatches }) {
+  const notifications = [];
+  const agentEvents = [];
   const now = new Date().toISOString();
+
   for (const m of savedMatches) {
     if (!m.isNew) continue;
     markReportMatchedIfNew(m.lostReportId, now);
@@ -155,7 +111,7 @@ export function orchestrateReportSubmission({ reportRow, visionTrace = null }) {
       relatedReportId: m.lostReportId,
       relatedMatchId: m.id,
     });
-    createdNotifications.push(ntf.notification);
+    notifications.push(ntf.notification);
 
     agentEvents.push(
       logAgentRun({
@@ -173,12 +129,69 @@ export function orchestrateReportSubmission({ reportRow, visionTrace = null }) {
     );
   }
 
+  return { notifications, agentEvents };
+}
+
+/**
+ * Orchestrates report submission: logs Vision trace, initializes recovery timeline,
+ * runs bidirectional Reverse Discovery, and dispatches alerts for newly paired matches.
+ */
+export function orchestrateReportSubmission({ reportRow, visionTrace = null }) {
+  const workflowId = generateId('WF');
+  const workflowName =
+    reportRow.type === 'found'
+      ? 'Found Item Intake & Reverse Discovery'
+      : 'Lost Item Intake & Proactive Scan';
+
+  const agentEvents = [
+    recordVisionStep(workflowId, workflowName, reportRow, visionTrace),
+    initializeCaseTimelineStep(workflowId, workflowName, reportRow),
+  ];
+
+  const oppositeType = reportRow.type === 'found' ? 'lost' : 'found';
+  const candidates = db
+    .prepare("SELECT * FROM reports WHERE type = ? AND status != 'recovered'")
+    .all(oppositeType);
+
+  const matchResult = runMatchingAgent({ targetReport: reportRow, candidateReports: candidates });
+  const savedMatches = persistDiscoveredMatches(matchResult.candidates, false);
+
+  agentEvents.push(
+    logAgentRun({
+      workflowId,
+      workflowName,
+      agentName: 'Matching Agent',
+      taskTitle:
+        reportRow.type === 'found'
+          ? 'Reverse Discovery Against Lost Reports'
+          : 'Discovery Against Found Reports',
+      status: matchResult.status,
+      inputSummary: matchResult.inputSummary,
+      outputSummary: matchResult.outputSummary,
+      details: {
+        direction: reportRow.type === 'found' ? 'found_to_lost' : 'lost_to_found',
+        matchesFound: savedMatches.length,
+        topScore: savedMatches[0]?.score || 0,
+      },
+      durationMs: matchResult.durationMs,
+      relatedReportId: reportRow.id,
+      relatedMatchId: savedMatches[0]?.id || '',
+    })
+  );
+
+  const matchSideEffects = handleDiscoveredMatches({
+    workflowId,
+    workflowName,
+    reportRow,
+    savedMatches,
+  });
+
   return {
     workflowId,
     report: serializePublicReport(reportRow),
     discoveredMatches: savedMatches,
-    notifications: createdNotifications,
-    agentEvents,
+    notifications: matchSideEffects.notifications,
+    agentEvents: [...agentEvents, ...matchSideEffects.agentEvents],
   };
 }
 
@@ -197,15 +210,10 @@ export function orchestrateFullMatchScan() {
     .prepare("SELECT * FROM reports WHERE type = 'found' AND status != 'recovered'")
     .all();
 
-  let allSaved = [];
-  for (const found of foundReports) {
-    const res = runMatchingAgent({
-      targetReport: found,
-      candidateReports: lostReports,
-    });
-    const saved = persistDiscoveredMatches(res.candidates, Boolean(found.is_demo));
-    allSaved = allSaved.concat(saved);
-  }
+  const allSaved = foundReports.flatMap((found) => {
+    const res = runMatchingAgent({ targetReport: found, candidateReports: lostReports });
+    return persistDiscoveredMatches(res.candidates, Boolean(found.is_demo));
+  });
 
   const newMatches = allSaved.filter((m) => m.isNew);
   logAgentRun({

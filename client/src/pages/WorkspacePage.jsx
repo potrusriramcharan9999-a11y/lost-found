@@ -148,46 +148,22 @@ export function WorkspacePage({ onRefreshNotifications }) {
 
       {/* Real Application Metrics */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-        <div className="bg-white border border-[#E5E2D9] p-5">
-          <p className="text-[11px] font-mono-code uppercase tracking-wider text-[#8C8A83]">
-            Lost Reports
-          </p>
-          <p className="mt-3 text-[32px] font-semibold tabular-nums text-[#151514]">
-            {metrics.lostCount ?? 0}
-          </p>
-        </div>
-        <div className="bg-white border border-[#E5E2D9] p-5">
-          <p className="text-[11px] font-mono-code uppercase tracking-wider text-[#8C8A83]">
-            Found Reports
-          </p>
-          <p className="mt-3 text-[32px] font-semibold tabular-nums text-[#151514]">
-            {metrics.foundCount ?? 0}
-          </p>
-        </div>
-        <div className="bg-white border border-[#E5E2D9] p-5">
-          <p className="text-[11px] font-mono-code uppercase tracking-wider text-[#1D4ED8]">
-            Potential Matches
-          </p>
-          <p className="mt-3 text-[32px] font-semibold tabular-nums text-[#1D4ED8]">
-            {metrics.matchesCount ?? 0}
-          </p>
-        </div>
-        <div className="bg-white border border-[#E5E2D9] p-5">
-          <p className="text-[11px] font-mono-code uppercase tracking-wider text-[#B45309]">
-            Pending Verification
-          </p>
-          <p className="mt-3 text-[32px] font-semibold tabular-nums text-[#151514]">
-            {metrics.pendingVerificationsCount ?? 0}
-          </p>
-        </div>
-        <div className="bg-white border border-[#E5E2D9] p-5">
-          <p className="text-[11px] font-mono-code uppercase tracking-wider text-[#047857]">
-            Recovered Items
-          </p>
-          <p className="mt-3 text-[32px] font-semibold tabular-nums text-[#151514]">
-            {metrics.recoveredCount ?? 0}
-          </p>
-        </div>
+        {[
+          { key: 'lostCount', label: 'Lost Reports', labelTone: 'text-[#8C8A83]', valueTone: 'text-[#151514]' },
+          { key: 'foundCount', label: 'Found Reports', labelTone: 'text-[#8C8A83]', valueTone: 'text-[#151514]' },
+          { key: 'matchesCount', label: 'Potential Matches', labelTone: 'text-[#1D4ED8]', valueTone: 'text-[#1D4ED8]' },
+          { key: 'pendingVerificationsCount', label: 'Pending Verification', labelTone: 'text-[#B45309]', valueTone: 'text-[#151514]' },
+          { key: 'recoveredCount', label: 'Recovered Items', labelTone: 'text-[#047857]', valueTone: 'text-[#151514]' },
+        ].map(({ key, label, labelTone, valueTone }) => (
+          <div key={key} className="bg-white border border-[#E5E2D9] p-5">
+            <p className={`text-[11px] font-mono-code uppercase tracking-wider ${labelTone}`}>
+              {label}
+            </p>
+            <p className={`mt-3 text-[32px] font-semibold tabular-nums ${valueTone}`}>
+              {metrics[key] ?? 0}
+            </p>
+          </div>
+        ))}
       </div>
 
       {/* Main Split: Recent Investigations & Agent Timeline */}

@@ -7,23 +7,64 @@ import {
   scoreTime,
 } from './scoringSignals.js';
 
+function determineConfidenceTier(score) {
+  if (score >= 74) return 'High';
+  if (score >= 52) return 'Moderate';
+  return 'Low';
+}
+
+function buildBreakdown(components, activeWeightSum) {
+  return components.map((c) => ({
+    key: c.key,
+    label: c.label,
+    weightPercent: Math.round(c.weight * 100),
+    normalizedWeightPercent:
+      c.available && activeWeightSum > 0
+        ? Math.round((c.weight / activeWeightSum) * 100)
+        : 0,
+    available: c.available,
+    scorePercent: Math.round(c.rawScore * 100),
+  }));
+}
+
+function buildMatchExplanation({
+  lostReport,
+  foundReport,
+  sameCategory,
+  sharedTokens,
+  locMatched,
+  conflictingCharacteristics,
+}) {
+  const parts = [
+    sameCategory
+      ? `Both reports fall under ${lostReport.category}.`
+      : `Categories differ (${lostReport.category} vs ${foundReport.category}), lowering overall confidence.`,
+  ];
+  if (sharedTokens.length > 0) {
+    parts.push(
+      `Matched ${sharedTokens.length} specific attribute keyword(s) (${sharedTokens.slice(0, 4).join(', ')}).`
+    );
+  }
+  if (locMatched) parts.push(`${locMatched}.`);
+  if (conflictingCharacteristics.length > 0) {
+    parts.push(`Note: ${conflictingCharacteristics[0]}.`);
+  }
+  parts.push('Ownership still requires private clue verification before handover.');
+  return parts.join(' ');
+}
+
 /**
  * Evaluates a (lostReport, foundReport) pair across six weighted signals and returns
  * a normalized percentage score, confidence tier, breakdown, and explainable reasons.
  */
 export function evaluateMatchPair(lostReport, foundReport) {
-  const matchingCharacteristics = [];
-  const conflictingCharacteristics = [];
-
   const sameCategory = lostReport.category === foundReport.category;
-  const catScore = sameCategory ? 1 : 0;
-  if (sameCategory) {
-    matchingCharacteristics.push(`Category matches: ${lostReport.category}`);
-  } else {
-    conflictingCharacteristics.push(
-      `Category differs (${lostReport.category} vs ${foundReport.category})`
-    );
-  }
+  const matchingCharacteristics = sameCategory
+    ? [`Category matches: ${lostReport.category}`]
+    : [];
+  const conflictingCharacteristics = sameCategory
+    ? []
+    : [`Category differs (${lostReport.category} vs ${foundReport.category})`];
 
   const colorRes = scoreColor(lostReport, foundReport);
   const descRes = scoreDescriptionAndFeatures(lostReport, foundReport);
@@ -37,7 +78,7 @@ export function evaluateMatchPair(lostReport, foundReport) {
   }
 
   const components = [
-    { key: 'category', label: 'Category', weight: MATCH_WEIGHTS.category, available: true, rawScore: catScore },
+    { key: 'category', label: 'Category', weight: MATCH_WEIGHTS.category, available: true, rawScore: sameCategory ? 1 : 0 },
     { key: 'color', label: 'Color', weight: MATCH_WEIGHTS.color, available: colorRes.available, rawScore: colorRes.score },
     { key: 'description', label: 'Description & Features', weight: MATCH_WEIGHTS.description, available: true, rawScore: descRes.score },
     { key: 'location', label: 'Location Proximity', weight: MATCH_WEIGHTS.location, available: true, rawScore: locRes.score },
@@ -57,45 +98,20 @@ export function evaluateMatchPair(lostReport, foundReport) {
   const finalRatio = sameCategory ? normalizedSum : normalizedSum * 0.45;
   const score = Math.round(finalRatio * 1000) / 10;
 
-  let confidenceTier = 'Low';
-  if (score >= 74) confidenceTier = 'High';
-  else if (score >= 52) confidenceTier = 'Moderate';
-
-  const breakdown = components.map((c) => ({
-    key: c.key,
-    label: c.label,
-    weightPercent: Math.round(c.weight * 100),
-    normalizedWeightPercent:
-      c.available && activeWeightSum > 0
-        ? Math.round((c.weight / activeWeightSum) * 100)
-        : 0,
-    available: c.available,
-    scorePercent: Math.round(c.rawScore * 100),
-  }));
-
-  const explanationParts = [
-    sameCategory
-      ? `Both reports fall under ${lostReport.category}.`
-      : `Categories differ (${lostReport.category} vs ${foundReport.category}), lowering overall confidence.`,
-  ];
-  if (descRes.sharedTokens.length > 0) {
-    explanationParts.push(
-      `Matched ${descRes.sharedTokens.length} specific attribute keyword(s) (${descRes.sharedTokens.slice(0, 4).join(', ')}).`
-    );
-  }
-  if (locRes.matched) explanationParts.push(`${locRes.matched}.`);
-  if (conflictingCharacteristics.length > 0) {
-    explanationParts.push(`Note: ${conflictingCharacteristics[0]}.`);
-  }
-  explanationParts.push('Ownership still requires private clue verification before handover.');
-
   return {
     score,
-    confidenceTier,
-    breakdown,
+    confidenceTier: determineConfidenceTier(score),
+    breakdown: buildBreakdown(components, activeWeightSum),
     matchingCharacteristics,
     conflictingCharacteristics,
-    explanation: explanationParts.join(' '),
+    explanation: buildMatchExplanation({
+      lostReport,
+      foundReport,
+      sameCategory,
+      sharedTokens: descRes.sharedTokens,
+      locMatched: locRes.matched,
+      conflictingCharacteristics,
+    }),
   };
 }
 
