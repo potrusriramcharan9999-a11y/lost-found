@@ -10,19 +10,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { api } from '../api/client.js';
+import { ITEM_CATEGORIES } from '../constants/catalog.js';
 import { DemoBadge, StatusPill, formatExactTime } from '../components/StatusPill.jsx';
-
-const CATEGORIES = [
-  'Backpack & Bags',
-  'Drinkware',
-  'Wallets & Cards',
-  'Audio & Tech',
-  'Notebooks & Stationery',
-  'ID & Badges',
-  'Keys',
-  'Clothing & Eyewear',
-  'Other',
-];
 
 export function ReportDetailPage() {
   const { id } = useParams();
@@ -251,7 +240,7 @@ export function ReportDetailPage() {
                       onChange={(e) => setEditForm((p) => ({ ...p, category: e.target.value }))}
                       className="w-full px-3 py-2 text-[13px] bg-[#FAF9F6] border border-[#D8D4C9]"
                     >
-                      {CATEGORIES.map((c) => (
+                      {ITEM_CATEGORIES.map((c) => (
                         <option key={c} value={c}>
                           {c}
                         </option>

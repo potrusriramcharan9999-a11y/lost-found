@@ -7,10 +7,8 @@ import {
   Eye,
   GitCompareArrows,
   Lock,
-  MapPin,
   PackageCheck,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import { api } from '../api/client.js';
 import { DemoBadge } from '../components/StatusPill.jsx';

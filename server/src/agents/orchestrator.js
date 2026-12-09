@@ -363,6 +363,57 @@ export function orchestrateFullMatchScan() {
   return { workflowId, totalQualified: allSaved.length, newMatchesCount: newMatches.length };
 }
 
+function notifyAndLog({
+  workflowId,
+  workflowName,
+  taskTitle,
+  inputSummary,
+  notificationInput,
+}) {
+  const ntf = runNotificationAgent(notificationInput);
+  const run = logAgentRun({
+    workflowId,
+    workflowName,
+    agentName: 'Notification Agent',
+    taskTitle,
+    status: ntf.status,
+    inputSummary,
+    outputSummary: ntf.outputSummary,
+    durationMs: ntf.durationMs,
+    relatedReportId: notificationInput.relatedReportId || '',
+    relatedMatchId: notificationInput.relatedMatchId || '',
+  });
+  return { ntf, run };
+}
+
+function transitionAndLog({
+  workflowId,
+  workflowName,
+  taskTitle,
+  transitionInput,
+  details = {},
+  relatedReportId = '',
+}) {
+  const recRes = transitionMatchWorkflow(transitionInput);
+  const mergedDetails = recRes.event?.handoverCode
+    ? { ...details, handoverCode: recRes.event.handoverCode }
+    : details;
+  logAgentRun({
+    workflowId,
+    workflowName,
+    agentName: 'Recovery Coordinator',
+    taskTitle,
+    status: recRes.status,
+    inputSummary: recRes.inputSummary,
+    outputSummary: recRes.outputSummary,
+    details: mergedDetails,
+    durationMs: recRes.durationMs,
+    relatedMatchId: transitionInput.matchId,
+    relatedReportId,
+  });
+  return recRes;
+}
+
 /**
  * Initiates ownership verification for a match without revealing private clues.
  */
@@ -402,24 +453,18 @@ export function orchestrateVerificationStart({
 
   // Move recovery stage to verification_pending if currently matched/active
   if (match.status === 'active' || match.status === 'matched') {
-    const recRes = transitionMatchWorkflow({
-      matchId,
-      targetStage: 'verification_pending',
-      title: 'Ownership verification initiated',
-      notes: `${claimantName} started verification for "${foundReport.title}".`,
-      actor: 'Recovery Coordinator',
-    });
-    logAgentRun({
+    transitionAndLog({
       workflowId,
       workflowName,
-      agentName: 'Recovery Coordinator',
       taskTitle: 'Transition to Verification Pending',
-      status: recRes.status,
-      inputSummary: recRes.inputSummary,
-      outputSummary: recRes.outputSummary,
-      durationMs: recRes.durationMs,
-      relatedMatchId: matchId,
       relatedReportId: lostReport.id,
+      transitionInput: {
+        matchId,
+        targetStage: 'verification_pending',
+        title: 'Ownership verification initiated',
+        notes: `${claimantName} started verification for "${foundReport.title}".`,
+        actor: 'Recovery Coordinator',
+      },
     });
   }
 
@@ -436,26 +481,20 @@ export function orchestrateVerificationStart({
     relatedReportId: foundReport.id,
   });
 
-  const ntf = runNotificationAgent({
-    eventType: 'verification_requested',
-    title: 'Ownership verification pending',
-    message: `${claimantName} initiated an ownership verification check for "${foundReport.title}".`,
-    recipientRole: 'owner',
-    relatedMatchId: matchId,
-    relatedReportId: foundReport.id,
-    relatedVerificationId: verificationId,
-  });
-
-  logAgentRun({
+  notifyAndLog({
     workflowId,
     workflowName,
-    agentName: 'Notification Agent',
     taskTitle: 'Alert Verification Pending',
-    status: ntf.status,
     inputSummary: `Verification ${verificationId}`,
-    outputSummary: ntf.outputSummary,
-    durationMs: ntf.durationMs,
-    relatedMatchId: matchId,
+    notificationInput: {
+      eventType: 'verification_requested',
+      title: 'Ownership verification pending',
+      message: `${claimantName} initiated an ownership verification check for "${foundReport.title}".`,
+      recipientRole: 'owner',
+      relatedMatchId: matchId,
+      relatedReportId: foundReport.id,
+      relatedVerificationId: verificationId,
+    },
   });
 
   return {
@@ -525,23 +564,17 @@ export async function orchestrateVerificationSubmit({ verificationId, answers })
   });
 
   if (evaluation.verdict === 'verified') {
-    const recRes = transitionMatchWorkflow({
-      matchId: match.id,
-      targetStage: 'verified',
-      title: 'Ownership verified',
-      notes: `Claimant "${ver.claimant_name}" passed confidential verification (${evaluation.score}% alignment).`,
-      actor: 'Verification Agent',
-    });
-    logAgentRun({
+    transitionAndLog({
       workflowId,
       workflowName,
-      agentName: 'Recovery Coordinator',
       taskTitle: 'Advance Case to Verified',
-      status: recRes.status,
-      inputSummary: recRes.inputSummary,
-      outputSummary: recRes.outputSummary,
-      durationMs: recRes.durationMs,
-      relatedMatchId: match.id,
+      transitionInput: {
+        matchId: match.id,
+        targetStage: 'verified',
+        title: 'Ownership verified',
+        notes: `Claimant "${ver.claimant_name}" passed confidential verification (${evaluation.score}% alignment).`,
+        actor: 'Verification Agent',
+      },
     });
   } else {
     recordRecoveryEvent({
@@ -557,34 +590,28 @@ export async function orchestrateVerificationSubmit({ verificationId, answers })
     });
   }
 
-  const ntf = runNotificationAgent({
-    eventType: 'verification_updated',
-    title:
-      evaluation.verdict === 'verified'
-        ? 'Ownership verified'
-        : evaluation.verdict === 'needs_review'
-          ? 'Manual ownership review needed'
-          : 'Verification check did not match',
-    message:
-      evaluation.verdict === 'verified'
-        ? `Ownership confirmed for "${foundReport.title}". You may now arrange campus handover.`
-        : evaluation.summary,
-    recipientRole: 'all',
-    relatedMatchId: match.id,
-    relatedReportId: foundReport.id,
-    relatedVerificationId: verificationId,
-  });
-
-  logAgentRun({
+  notifyAndLog({
     workflowId,
     workflowName,
-    agentName: 'Notification Agent',
     taskTitle: 'Send Verification Result Alert',
-    status: ntf.status,
     inputSummary: `Verdict: ${evaluation.verdict}`,
-    outputSummary: ntf.outputSummary,
-    durationMs: ntf.durationMs,
-    relatedMatchId: match.id,
+    notificationInput: {
+      eventType: 'verification_updated',
+      title:
+        evaluation.verdict === 'verified'
+          ? 'Ownership verified'
+          : evaluation.verdict === 'needs_review'
+            ? 'Manual ownership review needed'
+            : 'Verification check did not match',
+      message:
+        evaluation.verdict === 'verified'
+          ? `Ownership confirmed for "${foundReport.title}". You may now arrange campus handover.`
+          : evaluation.summary,
+      recipientRole: 'all',
+      relatedMatchId: match.id,
+      relatedReportId: foundReport.id,
+      relatedVerificationId: verificationId,
+    },
   });
 
   return {
@@ -628,169 +655,118 @@ export function orchestrateVerificationReview({ verificationId, decision, review
     relatedMatchId: match.id,
   });
 
-  if (decision === 'verified') {
-    const recRes = transitionMatchWorkflow({
-      matchId: match.id,
-      targetStage: 'verified',
-      title: 'Ownership verified via manual review',
-      notes: reviewerNote || `Approved for claimant ${ver.claimant_name}.`,
-      actor: 'Campus Desk Reviewer',
-    });
-    logAgentRun({
-      workflowId,
-      workflowName,
-      agentName: 'Recovery Coordinator',
-      taskTitle: 'Advance Case to Verified',
-      status: recRes.status,
-      inputSummary: recRes.inputSummary,
-      outputSummary: recRes.outputSummary,
-      durationMs: recRes.durationMs,
-      relatedMatchId: match.id,
-    });
-  } else {
-    const recRes = transitionMatchWorkflow({
-      matchId: match.id,
-      targetStage: 'matched',
-      title: 'Claim rejected — returned to matched pool',
-      notes: reviewerNote || 'Claimant could not verify private identifying evidence.',
-      actor: 'Campus Desk Reviewer',
-    });
-    logAgentRun({
-      workflowId,
-      workflowName,
-      agentName: 'Recovery Coordinator',
-      taskTitle: 'Return Match to Pool',
-      status: recRes.status,
-      inputSummary: recRes.inputSummary,
-      outputSummary: recRes.outputSummary,
-      durationMs: recRes.durationMs,
-      relatedMatchId: match.id,
-    });
-  }
-
-  const ntf = runNotificationAgent({
-    eventType: 'verification_updated',
-    title: decision === 'verified' ? 'Ownership verified' : 'Claim declined after review',
-    message:
-      decision === 'verified'
-        ? `Manual review approved ownership for ${ver.claimant_name}. Handover is ready to schedule.`
-        : `Manual review declined claim on match ${match.id}.`,
-    recipientRole: 'all',
-    relatedMatchId: match.id,
-    relatedVerificationId: verificationId,
-  });
-
-  logAgentRun({
+  const isApproved = decision === 'verified';
+  transitionAndLog({
     workflowId,
     workflowName,
-    agentName: 'Notification Agent',
+    taskTitle: isApproved ? 'Advance Case to Verified' : 'Return Match to Pool',
+    transitionInput: {
+      matchId: match.id,
+      targetStage: isApproved ? 'verified' : 'matched',
+      title: isApproved
+        ? 'Ownership verified via manual review'
+        : 'Claim rejected — returned to matched pool',
+      notes:
+        reviewerNote ||
+        (isApproved
+          ? `Approved for claimant ${ver.claimant_name}.`
+          : 'Claimant could not verify private identifying evidence.'),
+      actor: 'Campus Desk Reviewer',
+    },
+  });
+
+  notifyAndLog({
+    workflowId,
+    workflowName,
     taskTitle: 'Notify Review Outcome',
-    status: ntf.status,
     inputSummary: `Verification ${verificationId}`,
-    outputSummary: ntf.outputSummary,
-    durationMs: ntf.durationMs,
-    relatedMatchId: match.id,
+    notificationInput: {
+      eventType: 'verification_updated',
+      title: isApproved ? 'Ownership verified' : 'Claim declined after review',
+      message: isApproved
+        ? `Manual review approved ownership for ${ver.claimant_name}. Handover is ready to schedule.`
+        : `Manual review declined claim on match ${match.id}.`,
+      recipientRole: 'all',
+      relatedMatchId: match.id,
+      relatedVerificationId: verificationId,
+    },
   });
 
   return { verificationId, status: decision };
 }
 
+/**
+ * Coordinates campus handover scheduling and issues a pickup confirmation code.
+ */
 export function orchestrateHandover({ matchId, handoverLocation, handoverTime, notes }) {
   const workflowId = generateId('WF');
   const workflowName = 'Campus Handover Coordination';
 
-  const recRes = transitionMatchWorkflow({
-    matchId,
-    targetStage: 'handover_arranged',
-    title: 'Handover arranged',
-    notes: notes || `Scheduled campus handover at ${handoverLocation}.`,
-    handoverLocation,
-    handoverTime,
-    actor: 'Recovery Coordinator',
-  });
-
-  logAgentRun({
+  const recRes = transitionAndLog({
     workflowId,
     workflowName,
-    agentName: 'Recovery Coordinator',
     taskTitle: 'Schedule Safe Campus Handover',
-    status: recRes.status,
-    inputSummary: recRes.inputSummary,
-    outputSummary: recRes.outputSummary,
-    details: {
+    transitionInput: {
+      matchId,
+      targetStage: 'handover_arranged',
+      title: 'Handover arranged',
+      notes: notes || `Scheduled campus handover at ${handoverLocation}.`,
       handoverLocation,
       handoverTime,
-      handoverCode: recRes.event.handoverCode,
+      actor: 'Recovery Coordinator',
     },
-    durationMs: recRes.durationMs,
-    relatedMatchId: matchId,
+    details: { handoverLocation, handoverTime },
   });
 
-  const ntf = runNotificationAgent({
-    eventType: 'handover_arranged',
-    title: 'Handover arranged',
-    message: `Meet at ${handoverLocation} (${handoverTime}). Present pickup code ${recRes.event.handoverCode} to complete recovery.`,
-    recipientRole: 'all',
-    relatedMatchId: matchId,
-  });
-
-  logAgentRun({
+  notifyAndLog({
     workflowId,
     workflowName,
-    agentName: 'Notification Agent',
     taskTitle: 'Send Handover Instructions',
-    status: ntf.status,
     inputSummary: `Match ${matchId}`,
-    outputSummary: ntf.outputSummary,
-    durationMs: ntf.durationMs,
-    relatedMatchId: matchId,
+    notificationInput: {
+      eventType: 'handover_arranged',
+      title: 'Handover arranged',
+      message: `Meet at ${handoverLocation} (${handoverTime}). Present pickup code ${recRes.event.handoverCode} to complete recovery.`,
+      recipientRole: 'all',
+      relatedMatchId: matchId,
+    },
   });
 
   return recRes.event;
 }
 
+/**
+ * Finalizes recovery and closes both linked lost and found reports.
+ */
 export function orchestrateRecoveryComplete({ matchId, notes }) {
   const workflowId = generateId('WF');
   const workflowName = 'Case Closure & Recovery Confirmation';
 
-  const recRes = transitionMatchWorkflow({
-    matchId,
-    targetStage: 'recovered',
-    title: 'Item successfully recovered',
-    notes: notes || 'Owner confirmed possession and signed off on campus handover.',
-    actor: 'Recovery Coordinator',
-  });
-
-  logAgentRun({
+  const recRes = transitionAndLog({
     workflowId,
     workflowName,
-    agentName: 'Recovery Coordinator',
     taskTitle: 'Finalize Recovery & Close Reports',
-    status: recRes.status,
-    inputSummary: recRes.inputSummary,
-    outputSummary: recRes.outputSummary,
-    durationMs: recRes.durationMs,
-    relatedMatchId: matchId,
+    transitionInput: {
+      matchId,
+      targetStage: 'recovered',
+      title: 'Item successfully recovered',
+      notes: notes || 'Owner confirmed possession and signed off on campus handover.',
+      actor: 'Recovery Coordinator',
+    },
   });
 
-  const ntf = runNotificationAgent({
-    eventType: 'item_recovered',
-    title: 'Item successfully recovered',
-    message: `Case ${matchId} has been resolved and marked recovered. Both lost and found reports are closed.`,
-    recipientRole: 'all',
-    relatedMatchId: matchId,
-  });
-
-  logAgentRun({
+  notifyAndLog({
     workflowId,
     workflowName,
-    agentName: 'Notification Agent',
     taskTitle: 'Archive Case & Send Confirmation',
-    status: ntf.status,
     inputSummary: `Match ${matchId}`,
-    outputSummary: ntf.outputSummary,
-    durationMs: ntf.durationMs,
-    relatedMatchId: matchId,
+    notificationInput: {
+      eventType: 'item_recovered',
+      title: 'Item successfully recovered',
+      message: `Case ${matchId} has been resolved and marked recovered. Both lost and found reports are closed.`,
+      recipientRole: 'all',
+      relatedMatchId: matchId,
+    },
   });
 
   return recRes.event;

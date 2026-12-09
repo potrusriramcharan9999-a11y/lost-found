@@ -2,12 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
-  Bell,
   GitCompareArrows,
   Plus,
   RefreshCw,
   RotateCcw,
-  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import { api } from '../api/client.js';

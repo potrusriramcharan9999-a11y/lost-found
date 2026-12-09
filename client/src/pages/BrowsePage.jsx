@@ -2,17 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Search, Shield } from 'lucide-react';
 import { api } from '../api/client.js';
+import { ITEM_CATEGORIES } from '../constants/catalog.js';
 import { DemoBadge, StatusPill, formatRelativeTime } from '../components/StatusPill.jsx';
 
-const CATEGORIES = [
-  'all',
-  'Backpack & Bags',
-  'Drinkware',
-  'Wallets & Cards',
-  'Audio & Tech',
-  'Notebooks & Stationery',
-  'ID & Badges',
-];
+const CATEGORIES = ['all', ...ITEM_CATEGORIES.slice(0, 6)];
 
 export function BrowsePage() {
   const [reports, setReports] = useState([]);

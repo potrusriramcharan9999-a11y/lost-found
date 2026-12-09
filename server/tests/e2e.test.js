@@ -303,7 +303,14 @@ test('End-to-end journey: Report -> Reverse Discovery -> Edit Traits -> Verifica
 
   const notifRes = await fetch(`${baseUrl}/api/notifications`);
   const notifData = await notifRes.json();
-  assert.ok(notifData.notifications.some((n) => n.relatedMatchId === discovered.id));
+  const targetNotif = notifData.notifications.find((n) => n.relatedMatchId === discovered.id);
+  assert.ok(targetNotif);
+
+  // Mark notification read
+  const readRes = await fetch(`${baseUrl}/api/notifications/${targetNotif.id}/read`, {
+    method: 'PATCH',
+  });
+  assert.equal(readRes.status, 200);
 
   // Verify fresh SQLite connection to testDbPath reads persisted reports & uploads
   const { DatabaseSync } = await import('node:sqlite');
@@ -314,4 +321,45 @@ test('End-to-end journey: Report -> Reverse Discovery -> Edit Traits -> Verifica
   freshConn.close();
   assert.equal(persistedLost.id, lostData.report.id);
   assert.equal(persistedLost.status, 'recovered');
+});
+
+test('Manual verification review flow & demo reset endpoint', async () => {
+  const scanRes = await fetch(`${baseUrl}/api/matches/scan`, { method: 'POST' });
+  assert.equal(scanRes.status, 200);
+
+  // Start verification on MAT-202 (Blue Water Bottle) with partial/uncertain answer -> needs_review
+  const startRes = await fetch(`${baseUrl}/api/verifications/start`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      matchId: 'MAT-202',
+      claimantName: 'Liam Patel',
+      claimantContact: 'liam.p@campus.edu',
+    }),
+  });
+  assert.equal(startRes.status, 201);
+  const startData = await startRes.json();
+
+  const submitRes = await fetch(`${baseUrl}/api/verifications/${startData.verificationId}/submit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ answers: [{ id: 'clue-wb-1', answer: 'LP' }] }),
+  });
+  assert.equal(submitRes.status, 200);
+  const submitData = await submitRes.json();
+  assert.equal(submitData.status, 'needs_review');
+
+  const reviewRes = await fetch(`${baseUrl}/api/verifications/${startData.verificationId}/review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ decision: 'verified', reviewerNote: 'Verified initials in person.' }),
+  });
+  assert.equal(reviewRes.status, 200);
+  const reviewData = await reviewRes.json();
+  assert.equal(reviewData.status, 'verified');
+
+  const resetRes = await fetch(`${baseUrl}/api/demo/reset`, { method: 'POST' });
+  assert.equal(resetRes.status, 200);
+  const resetData = await resetRes.json();
+  assert.equal(resetData.ok, true);
 });

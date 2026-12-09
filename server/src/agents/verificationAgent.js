@@ -1,4 +1,5 @@
 import { cleanText } from '../utils/validation.js';
+import { callGeminiJson, isGeminiConfigured } from '../utils/geminiClient.js';
 
 const STOP_WORDS = new Set([
   'the', 'and', 'for', 'with', 'that', 'this', 'there', 'was', 'were', 'has', 'have',
@@ -162,11 +163,9 @@ export async function runVerificationAgent({
   }
 
   const clueMap = new Map(privateClues.map((c) => [c.id, c]));
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
 
   // Attempt Gemini semantic evaluation when API key is configured
-  if (apiKey) {
+  if (isGeminiConfigured()) {
     try {
       const pairs = privateClues.map((clue) => ({
         id: clue.id,
@@ -187,23 +186,12 @@ Evaluate strictly and conservatively. Return ONLY valid JSON:
 Items under review: Lost "${lostReport?.title}" vs Found "${foundReport?.title}".
 Pairs: ${JSON.stringify(pairs)}`;
 
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        model
-      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
-        }),
+      const { data: parsed } = await callGeminiJson({
+        parts: [{ text: prompt }],
+        temperature: 0.1,
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        const parsed = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
-        if (Array.isArray(parsed.results) && parsed.results.length > 0) {
+      if (Array.isArray(parsed.results) && parsed.results.length > 0) {
           const avgScore =
             parsed.results.reduce((acc, r) => acc + Number(r.score || 0), 0) /
             parsed.results.length;
@@ -231,7 +219,6 @@ Pairs: ${JSON.stringify(pairs)}`;
               })),
             },
           };
-        }
       }
     } catch {
       // Fall through cleanly to deterministic evidence evaluator

@@ -1,5 +1,8 @@
 import fs from 'node:fs';
 import { ALLOWED_CATEGORIES, cleanStringArray, cleanText } from '../utils/validation.js';
+import { callGeminiJson, isGeminiConfigured } from '../utils/geminiClient.js';
+
+export { isGeminiConfigured };
 
 function parseImageDimensions(buffer, mimeType) {
   try {
@@ -71,10 +74,6 @@ function inferHintsFromFilename(fileName = '') {
   return { matchedColor, matchedCategory };
 }
 
-export function isGeminiConfigured() {
-  return Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 10);
-}
-
 /**
  * Agent 1 — Vision Agent
  * Analyzes uploaded photographs via Gemini Vision API when GEMINI_API_KEY is configured.
@@ -82,8 +81,6 @@ export function isGeminiConfigured() {
  */
 export async function runVisionAgent({ filePath, mimeType, originalName, userHints = {} }) {
   const startedAt = Date.now();
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
 
   let fileBuffer = null;
   let fileSizeBytes = 0;
@@ -95,7 +92,12 @@ export async function runVisionAgent({ filePath, mimeType, originalName, userHin
     dimensions = parseImageDimensions(fileBuffer, mimeType);
   }
 
-  if (apiKey && fileBuffer && mimeType?.startsWith('image/') && mimeType !== 'image/svg+xml') {
+  if (
+    isGeminiConfigured() &&
+    fileBuffer &&
+    mimeType?.startsWith('image/') &&
+    mimeType !== 'image/svg+xml'
+  ) {
     try {
       const base64Data = fileBuffer.toString('base64');
       const prompt = `You are FINDORA's Vision Detective Agent examining a photograph of a lost or found personal item on a campus.
@@ -115,54 +117,18 @@ Return ONLY valid JSON with these exact keys:
 }
 User context hint (optional, do not hallucinate unseen details): ${JSON.stringify(userHints)}`;
 
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        model
-      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(20000),
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: prompt },
-                {
-                  inline_data: {
-                    mime_type: mimeType,
-                    data: base64Data,
-                  },
-                },
-              ],
+      const { model, data: parsed } = await callGeminiJson({
+        parts: [
+          { text: prompt },
+          {
+            inline_data: {
+              mime_type: mimeType,
+              data: base64Data,
             },
-          ],
-          generationConfig: {
-            temperature: 0.2,
-            responseMimeType: 'application/json',
           },
-        }),
+        ],
+        temperature: 0.2,
       });
-
-      if (!response.ok) {
-        const errBody = await response.text();
-        let cleanErr = errBody.slice(0, 200);
-        try {
-          const parsedErr = JSON.parse(errBody);
-          cleanErr = parsedErr?.error?.message || cleanErr;
-        } catch {
-          // keep truncated raw error
-        }
-        throw new Error(`Gemini API HTTP ${response.status}: ${cleanErr}`);
-      }
-
-      const payload = await response.json();
-      const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      const cleanedJsonText = rawText
-        .replace(/^```(?:json)?\s*/i, '')
-        .replace(/```\s*$/i, '')
-        .trim();
-      const parsed = JSON.parse(cleanedJsonText);
 
       const category = ALLOWED_CATEGORIES.includes(parsed.category)
         ? parsed.category
@@ -219,7 +185,7 @@ User context hint (optional, do not hallucinate unseen details): ${JSON.stringif
     }
   }
 
-  const reason = !apiKey
+  const reason = !isGeminiConfigured()
     ? 'GEMINI_API_KEY is not configured. Image saved securely; please review and enter visual details manually.'
     : 'No raster image provided for Gemini Vision; using structured manual inspection.';
 
