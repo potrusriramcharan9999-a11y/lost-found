@@ -89,7 +89,7 @@ export function MatchesPage() {
           {matches.map((m) => (
             <div
               key={m.id}
-              className="bg-white border border-[#E5E2D9] hover:border-[#151514] transition-colors p-6"
+              className="bg-white border border-[#E5E2D9] hover:border-[#151514] hover-lift p-6 group"
             >
               <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#F1EFE9]">
                 <div className="flex flex-wrap items-center gap-2.5">

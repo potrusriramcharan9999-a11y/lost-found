@@ -231,7 +231,7 @@ export function WorkspacePage({ onRefreshNotifications }) {
                 <Link
                   key={match.id}
                   to={`/investigations/${match.id}`}
-                  className="block bg-white border border-[#E5E2D9] hover:border-[#151514] transition-colors p-5 group"
+                  className="block bg-white border border-[#E5E2D9] hover:border-[#151514] hover-lift p-5 group"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-[#F1EFE9]">
                     <div className="flex items-center gap-2.5">
@@ -334,7 +334,10 @@ export function WorkspacePage({ onRefreshNotifications }) {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-[20px] font-semibold text-[#151514]">Live Agent Activity</h2>
-              <span className="text-[11px] font-mono-code text-[#8C8A83]">ORCHESTRATOR LOG</span>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-mono-code text-[#8C8A83]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#1D4ED8] animate-pulse" />
+                ORCHESTRATOR LOG
+              </span>
             </div>
             <AgentTimeline runs={data?.recentAgentRuns?.slice(0, 6) || []} compact />
           </div>

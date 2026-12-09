@@ -3,15 +3,14 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Bell,
-  CheckCircle2,
   Eye,
   GitCompareArrows,
-  Lock,
   PackageCheck,
   ShieldCheck,
 } from 'lucide-react';
 import { api } from '../api/client.js';
-import { DemoBadge } from '../components/StatusPill.jsx';
+import { useInViewReveal } from '../hooks/useReveal.js';
+import { InvestigationSlideshow } from '../components/landing/InvestigationSlideshow.jsx';
 
 const PROCESS_STEPS = [
   {
@@ -65,8 +64,13 @@ const AGENTS = [
 ];
 
 export function LandingPage() {
+  const [matches, setMatches] = useState([]);
   const [featuredMatch, setFeaturedMatch] = useState(null);
   const [metrics, setMetrics] = useState(null);
+
+  const processReveal = useInViewReveal(0.12);
+  const scoringReveal = useInViewReveal(0.15);
+  const agentsReveal = useInViewReveal(0.12);
 
   useEffect(() => {
     api
@@ -74,6 +78,7 @@ export function LandingPage() {
       .then((data) => {
         setMetrics(data.metrics);
         if (data.recentMatches?.length > 0) {
+          setMatches(data.recentMatches);
           setFeaturedMatch(data.recentMatches[0]);
         }
       })
@@ -87,7 +92,7 @@ export function LandingPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-center">
           <div className="lg:col-span-6 space-y-8">
             <div className="inline-flex items-center gap-2.5 px-3 py-1 border border-[#E5E2D9] bg-white rounded-full text-[12px] text-[#5C5B57]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#1D4ED8]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#1D4ED8] animate-pulse" />
               <span>Multi-Agent Investigation &amp; Recovery System</span>
             </div>
 
@@ -107,14 +112,14 @@ export function LandingPage() {
             <div className="flex flex-wrap items-center gap-3.5 pt-2">
               <Link
                 to="/report/lost"
-                className="inline-flex items-center gap-2 px-6 py-3.5 bg-[#151514] text-[#FAF9F6] text-[14px] font-medium hover:bg-[#1D4ED8] transition-colors rounded-sm"
+                className="inline-flex items-center gap-2 px-6 py-3.5 bg-[#151514] text-[#FAF9F6] text-[14px] font-medium hover:bg-[#1D4ED8] active:scale-[0.99] transition-all rounded-sm"
               >
                 Report a Lost Item
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
                 to="/report/found"
-                className="inline-flex items-center gap-2 px-6 py-3.5 bg-white border border-[#D8D4C9] text-[#151514] text-[14px] font-medium hover:border-[#151514] transition-colors rounded-sm"
+                className="inline-flex items-center gap-2 px-6 py-3.5 bg-white border border-[#D8D4C9] text-[#151514] text-[14px] font-medium hover:border-[#151514] active:scale-[0.99] transition-all rounded-sm"
               >
                 I Found Something
               </Link>
@@ -150,78 +155,23 @@ export function LandingPage() {
             )}
           </div>
 
-          {/* Cinematic Visual Object Showcase */}
+          {/* Interactive Live Investigation Dossier Slideshow */}
           <div className="lg:col-span-6">
-            <div className="border border-[#E5E2D9] bg-white p-5 sm:p-6 shadow-[0_24px_60px_-28px_rgba(21,21,20,0.12)]">
-              <div className="flex items-center justify-between pb-4 border-b border-[#E5E2D9]">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-mono-code uppercase tracking-wider text-[#5C5B57]">
-                    LIVE INVESTIGATION DOSSIER
-                  </span>
-                  <DemoBadge />
-                </div>
-                <span className="text-[11px] font-mono-code text-[#1D4ED8]">
-                  CASE MAT-201
-                </span>
-              </div>
-
-              <div className="mt-5 grid grid-cols-2 gap-4">
-                <div className="bg-[#FAF9F6] border border-[#E5E2D9] p-3">
-                  <img
-                    src="/uploads/demo-backpack.svg"
-                    alt="Matte Black Canvas Commuter Backpack"
-                    className="w-full h-40 object-contain"
-                  />
-                  <div className="mt-2.5 flex items-center justify-between">
-                    <span className="text-[11px] font-mono-code uppercase text-[#9F1239]">
-                      Lost · Library 2F
-                    </span>
-                    <span className="text-[11px] text-[#5C5B57]">9h ago</span>
-                  </div>
-                </div>
-                <div className="bg-[#FAF9F6] border border-[#E5E2D9] p-3">
-                  <img
-                    src="/uploads/demo-bottle.svg"
-                    alt="Cobalt Blue Insulated Water Bottle"
-                    className="w-full h-40 object-contain"
-                  />
-                  <div className="mt-2.5 flex items-center justify-between">
-                    <span className="text-[11px] font-mono-code uppercase text-[#1D4ED8]">
-                      Found · Gates 104
-                    </span>
-                    <span className="text-[11px] text-[#5C5B57]">12h ago</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-5 border-t border-[#E5E2D9] pt-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[13px] font-medium text-[#151514]">
-                    Explainable Match Evaluation
-                  </span>
-                  <span className="text-[13px] font-mono-code font-medium text-[#1D4ED8]">
-                    {featuredMatch ? `${featuredMatch.score}% Match` : '91.4% Match'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-[12px]">
-                  <div className="px-3 py-2 bg-[#FAF9F6] border border-[#E5E2D9] flex items-center gap-2 text-[#151514]">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#047857] shrink-0" />
-                    <span className="truncate">Cobalt star pin &amp; canvas</span>
-                  </div>
-                  <div className="px-3 py-2 bg-[#FAF9F6] border border-[#E5E2D9] flex items-center gap-2 text-[#151514]">
-                    <Lock className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" />
-                    <span className="truncate">2 sealed clues pending</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <InvestigationSlideshow
+              matches={matches}
+              onActiveMatchChange={setFeaturedMatch}
+            />
           </div>
         </div>
       </section>
 
       {/* Investigation Process */}
-      <section className="border-t border-[#E5E2D9] bg-[#F4F2EC]/60">
-        <div className="max-w-[1280px] mx-auto px-6 py-20 lg:py-24">
+      <section ref={processReveal.ref} className="border-t border-[#E5E2D9] bg-[#F4F2EC]/60">
+        <div
+          className={`max-w-[1280px] mx-auto px-6 py-20 lg:py-24 transition-all duration-700 ${
+            processReveal.visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
+          }`}
+        >
           <div className="max-w-[640px]">
             <p className="text-[11px] font-mono-code uppercase tracking-[0.16em] text-[#1D4ED8]">
               HOW FINDORA INVESTIGATES
@@ -233,8 +183,12 @@ export function LandingPage() {
           </div>
 
           <div className="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-px bg-[#E5E2D9] border border-[#E5E2D9]">
-            {PROCESS_STEPS.map((step) => (
-              <div key={step.num} className="bg-[#FAF9F6] p-7 flex flex-col justify-between">
+            {PROCESS_STEPS.map((step, idx) => (
+              <div
+                key={step.num}
+                style={{ transitionDelay: `${idx * 65}ms` }}
+                className="bg-[#FAF9F6] hover:bg-white p-7 flex flex-col justify-between transition-colors duration-200"
+              >
                 <div>
                   <span className="text-[12px] font-mono-code text-[#1D4ED8]">{step.num}</span>
                   <h3 className="mt-4 text-[18px] font-semibold text-[#151514]">{step.title}</h3>
@@ -247,8 +201,12 @@ export function LandingPage() {
       </section>
 
       {/* Explainable AI Matching Showcase */}
-      <section className="border-t border-[#E5E2D9]">
-        <div className="max-w-[1280px] mx-auto px-6 py-20 lg:py-24">
+      <section ref={scoringReveal.ref} className="border-t border-[#E5E2D9]">
+        <div
+          className={`max-w-[1280px] mx-auto px-6 py-20 lg:py-24 transition-all duration-700 ${
+            scoringReveal.visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
+          }`}
+        >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
             <div className="lg:col-span-5 space-y-5">
               <p className="text-[11px] font-mono-code uppercase tracking-[0.16em] text-[#1D4ED8]">
@@ -273,7 +231,7 @@ export function LandingPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-7 border border-[#E5E2D9] bg-white p-6 sm:p-8">
+            <div className="lg:col-span-7 border border-[#E5E2D9] bg-white p-6 sm:p-8 hover-lift">
               <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[#E5E2D9]">
                 <div>
                   <span className="text-[11px] font-mono-code uppercase text-[#8C8A83]">
@@ -313,8 +271,12 @@ export function LandingPage() {
                     </div>
                     <div className="h-1.5 w-full bg-[#F3F1EB] overflow-hidden">
                       <div
-                        className="h-full bg-[#1D4ED8] transition-all duration-500"
-                        style={{ width: `${Math.min(100, item.scorePercent)}%` }}
+                        className="h-full bg-[#1D4ED8] progress-bar-fill"
+                        style={{
+                          width: scoringReveal.visible
+                            ? `${Math.min(100, item.scorePercent)}%`
+                            : '0%',
+                        }}
                       />
                     </div>
                   </div>
@@ -326,8 +288,12 @@ export function LandingPage() {
       </section>
 
       {/* Multi-Agent System */}
-      <section className="border-t border-[#E5E2D9] bg-[#F4F2EC]/60">
-        <div className="max-w-[1280px] mx-auto px-6 py-20 lg:py-24">
+      <section ref={agentsReveal.ref} className="border-t border-[#E5E2D9] bg-[#F4F2EC]/60">
+        <div
+          className={`max-w-[1280px] mx-auto px-6 py-20 lg:py-24 transition-all duration-700 ${
+            agentsReveal.visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
+          }`}
+        >
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div>
               <p className="text-[11px] font-mono-code uppercase tracking-[0.16em] text-[#1D4ED8]">
@@ -352,7 +318,7 @@ export function LandingPage() {
               return (
                 <div
                   key={agent.name}
-                  className="bg-white border border-[#E5E2D9] p-5 flex flex-col justify-between"
+                  className="bg-white border border-[#E5E2D9] hover:border-[#151514] p-5 flex flex-col justify-between hover-lift"
                 >
                   <div>
                     <div className="w-8 h-8 rounded-sm bg-[#EFF4FF] border border-[#C7D7FE] text-[#1D4ED8] flex items-center justify-center">
@@ -381,13 +347,13 @@ export function LandingPage() {
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
             <Link
               to="/workspace"
-              className="px-6 py-3.5 bg-[#151514] text-[#FAF9F6] text-[14px] font-medium hover:bg-[#1D4ED8] transition-colors rounded-sm"
+              className="px-6 py-3.5 bg-[#151514] text-[#FAF9F6] text-[14px] font-medium hover:bg-[#1D4ED8] active:scale-[0.99] transition-all rounded-sm"
             >
               Enter Investigation Workspace
             </Link>
             <Link
               to="/browse"
-              className="px-6 py-3.5 bg-white border border-[#D8D4C9] text-[#151514] text-[14px] font-medium hover:border-[#151514] transition-colors rounded-sm"
+              className="px-6 py-3.5 bg-white border border-[#D8D4C9] text-[#151514] text-[14px] font-medium hover:border-[#151514] active:scale-[0.99] transition-all rounded-sm"
             >
               Browse Campus Items
             </Link>

@@ -129,10 +129,10 @@ export function BrowsePage() {
             <Link
               key={item.id}
               to={`/reports/${item.id}`}
-              className="bg-white border border-[#E5E2D9] hover:border-[#151514] transition-colors flex flex-col justify-between group"
+              className="bg-white border border-[#E5E2D9] hover:border-[#151514] hover-lift flex flex-col justify-between group"
             >
               <div>
-                <div className="bg-[#FAF9F6] border-b border-[#E5E2D9] p-4 relative">
+                <div className="bg-[#FAF9F6] border-b border-[#E5E2D9] p-4 relative overflow-hidden">
                   <div className="flex items-center justify-between mb-3">
                     <StatusPill status={item.type} />
                     {item.isDemo && <DemoBadge />}
@@ -141,7 +141,7 @@ export function BrowsePage() {
                     <img
                       src={item.imageUrl}
                       alt={item.title}
-                      className="w-full h-44 object-contain"
+                      className="w-full h-44 object-contain img-studio-zoom"
                     />
                   ) : (
                     <div className="w-full h-44 flex items-center justify-center text-xs font-mono-code text-[#8C8A83]">
